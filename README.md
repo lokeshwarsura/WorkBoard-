@@ -14,7 +14,12 @@ WorkBoard is an integrated enterprise MERN stack platform combining **WorkEase**
   - **Server-side session revocation** via `User.tokenVersion` on logout, role updates, and account deactivation.
   - **Strict Role-Based & Resource-Level Authorization:** Backend enforcement across `Admin`, `HR`, `Manager`, and `Employee` roles, plus self-or-privileged resource ownership checks and privilege escalation prevention.
   - **Controlled Onboarding:** Public self-registration is disabled; only `Admin` and `HR` can provision new user accounts (defaulting to `Employee`).
-- **Planned Unified Workforce + Project Workflows (Phases 4–8):**
+- **Employee & Department Management (Phase 4):**
+  - Transactional onboarding (`POST /api/employees`) creating `User` (defaulting to `Employee` role) and `Employee` atomically using MongoDB replica-set ACID transactions so partial records cannot persist.
+  - Complete Employee Directory (`/employees`), Profile Details (`/employees/:id`, `/profile`), Add/Edit modal, status syncing (`active`/`inactive`/`terminated` revoking linked `User` sessions), and safe deletion blocking heads/managers with direct reports.
+  - Department Directory (`/departments`), Details (`/departments/:id`), case-insensitive unique department names, aggregated active/total employee headcounts, and safe deletion/deactivation protection when employees are assigned.
+  - Role-scoped field projection (`Admin`/`HR`/self/direct-report Manager see full contact & address fields; peer Employee directory hides personal phone & address).
+- **Planned Unified Workforce + Project Workflows (Phases 5–8):**
   - Availability-aware task assignment surfacing attendance, leave conflicts, and active task overload warnings.
   - Company timezone (`Asia/Kolkata`, `09:30` cutoff) attendance tracking, reporting-line leave approvals, project memberships, Kanban board, and unified Recharts analytics.
 
@@ -136,7 +141,7 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - [x] **Phase 1:** Requirements, Architecture, Database Schema & RBAC Plan
 - [x] **Phase 2:** Project Setup & Backend/Frontend Foundation
 - [x] **Phase 3:** Authentication & Role-Based Authorization
-- [ ] **Phase 4:** Employee & Department Management
+- [x] **Phase 4:** Employee & Department Management
 - [ ] **Phase 5:** Attendance & Leave Management
 - [ ] **Phase 6:** Project & Team Management
 - [ ] **Phase 7:** Task Management, Kanban & Unified Availability
@@ -150,8 +155,8 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 ## Code0 AI-Assisted Development & Known Limitations
 
 - **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
-- **Known Current Limitations (Phase 3 Scope):**
-  - Workforce (Employees/Departments), Attendance, Leaves, Projects, Tasks, and Analytics routes render scoped Phase 4–8 placeholders until their respective phases are built.
+- **Known Current Limitations (Phase 4 Scope):**
+  - Attendance, Leave Management, Projects, Tasks, Kanban, and Analytics routes render scoped Phase 5–8 placeholders until their respective phases are built.
   - Password reset / forgot-password email delivery is deferred outside the MVP scope.
   - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.
 

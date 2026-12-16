@@ -50,4 +50,37 @@ This document records verified test executions, build outputs, live environment 
 - **Live Chrome DevTools Verification:** Blocked in automated subagent run because Chrome remote debugging (`DevToolsActivePort`) was not active on the host machine; manual walkthrough steps are documented for user verification in Chrome.
 
 ### Code0 Verification Status
-- **Status:** Pending manual execution by developer in VS Code using the Phase 3 review prompt in `docs/CODE0_USAGE.md`.
+- **Status:** Pending manual execution by developer in VS Code using the Phase 3 & Phase 4 review prompts in `docs/CODE0_USAGE.md`.
+
+---
+
+## Phase 4 — Employee & Department Management
+
+### 1. Previous Phase Verification
+- Verified clean `main` synchronized with `origin/main` at `434536a` prior to Phase 4 coding.
+- Verified Phase 2 & Phase 3 backend (`31/31`), frontend (`5/5`), Vite build (`2.26 s`), Atlas `GET /api/health` (`HTTP 200`, `replicaSet: true`), `.gitignore` protections, and dev-only seed safety.
+
+### 2. Models & Database Relationships
+- **Department Model (`server/models/Department.model.js`):** `name` (case-insensitive unique collation index), `code` (uppercase unique), `description`, `departmentHead` (ref `Employee`), `isActive`, `timestamps`.
+- **Employee Model (`server/models/Employee.model.js`):** `employeeId` (uppercase unique), `user` (1:1 unique ref `User`), `firstName`, `lastName`, `email` (unique lowercase), `phone`, `profileImage`, `department` (ref `Department`), `designation`, `employmentType`, `joiningDate`, `reportingManager` (ref `Employee`, self-manager & cycle validation), `employmentStatus`, `workloadLimit`, `address`, `timestamps`, text search & compound indexes.
+- **User Model Upgrade (`server/models/User.model.js`):** Replaced `sparse: true` on `employee` index with `partialFilterExpression: { employee: { $type: 'objectId' } }` so multiple users with `employee: null` never collide while enforcing strict 1:1 linkage once assigned.
+
+### 3. APIs & Role-Based Permissions
+- **Transactions (`server/utils/transaction.utils.js`):** `createEmployee`, `updateEmployee`, `updateEmployeeStatus`, and `deleteEmployee` run inside `mongoose.startSession()` + `session.withTransaction(...)` on MongoDB Atlas replica set so `User` and `Employee` stay strictly consistent.
+- **Department APIs (`/api/departments`):** `GET /`, `GET /:id`, `POST /` (Admin), `PATCH /:id` (Admin full / HR metadata), `PATCH /:id/status` (Admin, blocks active employee deactivation `409`), `DELETE /:id` (Admin, blocks non-empty department deletion `409`).
+- **Employee APIs (`/api/employees`):** `GET /` (search, dept/status/type/scope filters, sort, pagination), `GET /me`, `GET /:id`, `POST /` (Admin/HR, defaults strictly to `employee` role), `PATCH /:id` (Admin/HR, syncs User name/email, blocks role/password edits `403` and reporting cycles `400`), `PATCH /:id/status` (Admin/HR, syncs `User.isActive` + revokes `tokenVersion`, blocks HR touching Admin), `DELETE /:id` (Admin, blocks heads/managers with direct reports `409`).
+- **Field Scoping:** `Admin`/`HR`/`self`/direct-report `Manager` see full details (`phone`, `address`); peer `Employee` directory omits personal `phone` and `address`.
+
+### 4. Frontend Screens Implemented
+- `EmployeesPage` (`/employees`), `EmployeeDetailPage` (`/employees/:id`), `EmployeeFormModal`, `ProfilePage` (`/profile`, linked Employee view), `DepartmentsPage` (`/departments`), `DepartmentDetailPage` (`/departments/:id`), `DepartmentFormModal`, `ConfirmModal`, `useDebounce`.
+
+### 5. Verification Results (Phase 4)
+- **Backend Tests (`npm --prefix server test`):** `4/4` suites, `40/40` tests passed (`tests/phase2.test.js` `6`, `tests/auth.service.test.js` `14`, `tests/auth.integration.test.js` `11`, `tests/department-employee.integration.test.js` `9` against isolated `workboard_test` database).
+- **Frontend Tests (`npm --prefix client test`):** `2/2` files, `9/9` tests passed (`auth.ui.test.jsx` `5`, `workforce.ui.test.jsx` `4`).
+- **Frontend Production Build (`npm --prefix client run build`):** Passed (`1675` modules built).
+- **Live Vite-Proxied API Verification (`http://localhost:5173/api` -> `http://localhost:5000/api` -> Atlas `workboard`):** Verified `GET /api/departments` (`200`, `ENG:3`, `HR:1`, `PROD:0`), `GET /api/employees?search=Ananya` (`200`), `GET /api/employees/me` (`accessScope: "self"`), peer view (`accessScope: "directory"`, `phone` omitted), Employee `POST /api/departments` (`403`), and Manager `?scope=team` (`1` direct report with `accessScope: "direct_report"`). Server logs confirmed `0` leaked credentials or hashes.
+
+### 6. Pending Manual Actions & Known Limitations
+- **Pending Manual Action — Code0 VS Code Activities #1 & #2:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
+- **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/employees`, `/departments`, and role restrictions in Chrome DevTools (`DevToolsActivePort` was unavailable for automated browser subagent).
+- **Phase Scope Boundaries:** Attendance, Leave Management, Projects, Tasks, Kanban, and Analytics remain scoped placeholders for Phases 5–8.

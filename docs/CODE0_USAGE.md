@@ -13,13 +13,22 @@ This document records genuine development activities performed using the **Code0
 
 ---
 
-## Ready-to-Run Code0 Prompt (Phase 3 Security & Architecture Review)
+## Ready-to-Run Code0 Prompts
 
 ### Activity #1 – Phase 3 Authentication & RBAC Security Review *(Pending Execution)*
 - **Phase / Branch:** Phase 3 (`main`)
 - **Objective:** Independently review the Phase 3 JWT cookie authentication, CSRF double-submit verification, `User` schema, and RBAC/resource-ownership enforcement for subtle edge cases or security regressions.
 - **Suggested Prompt to Submit in Code0:**
   > Review `server/models/User.model.js`, `server/utils/jwt.utils.js`, `server/services/auth.service.js`, `server/middleware/auth.middleware.js`, `server/middleware/rbac.middleware.js`, and `server/routes/auth.routes.js`. Check for: (1) passwordHash leakage paths, (2) privilege escalation risks in user creation or role updates, (3) CSRF or HTTP-only cookie flaws, (4) timing attacks or inactive-user bypasses, and (5) missing edge-case tests in `server/tests/auth.integration.test.js`. List concrete findings with file and line references.
+- **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
+- **Independent Verification:** _Pending._
+- **Final Outcome:** _Pending._
+
+### Activity #2 – Phase 4 Employee & Department Implementation Review *(Pending Execution)*
+- **Phase / Branch:** Phase 4 (`main`)
+- **Objective:** Review Employee & Department Mongoose models, MongoDB ACID transaction boundaries, role-based field projection, circular reporting-manager prevention, and React directory UX.
+- **Suggested Prompt to Submit in Code0:**
+  > Review `server/models/Department.model.js`, `server/models/Employee.model.js`, `server/services/department.service.js`, `server/services/employee.service.js`, `client/src/pages/EmployeesPage.jsx`, and `client/src/pages/DepartmentsPage.jsx`. Check for: (1) transaction rollback safety and orphan User/Employee edge cases, (2) HR/Manager/Employee authorization or sensitive-field leakage in directory/detail endpoints, (3) unsafe department or reporting-manager deletion edge cases, and (4) search/pagination or form-validation bugs. Provide concrete findings and test suggestions.
 - **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
 - **Independent Verification:** _Pending._
 - **Final Outcome:** _Pending._

@@ -149,4 +149,42 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 
 ---
 
-_Additional endpoint groups (`/api/employees`, `/api/departments`, `/api/attendance`, `/api/leaves`, `/api/projects`, `/api/project-members`, `/api/tasks`, `/api/comments`, `/api/notifications`, `/api/dashboard`, `/api/analytics`) will be documented incrementally as Phases 4–8 are implemented and verified._
+## 3. Department Management (`/api/departments`)
+
+### Permissions
+- **`GET /api/departments`, `GET /api/departments/:id`:** All authenticated users (`Admin`, `HR`, `Manager`, `Employee`). Non-Admin/HR users view active departments only.
+- **`POST /api/departments`, `PATCH /api/departments/:id/status`, `DELETE /api/departments/:id`:** `Admin` only.
+- **`PATCH /api/departments/:id`:** `Admin` (all fields) and `HR` (permitted metadata: `name`, `description`, `departmentHead`; blocked from altering `code` or `isActive`).
+
+### Endpoints
+
+- **`GET /api/departments`** — Paginated list with `?search=`, `?isActive=true|false`, `?sortBy=name|code|createdAt`, `?sortOrder=asc|desc`, returning aggregated `employeeCount` and `activeEmployeeCount` plus populated `departmentHead`.
+- **`GET /api/departments/:id`** — Department details with head profile, employee counts, and assigned employee summary list (`400 INVALID_ID`, `403 FORBIDDEN` on inactive dept for non-Admin/HR, `404 DEPARTMENT_NOT_FOUND`).
+- **`POST /api/departments`** — Creates department (`code` uppercase unique, `name` case-insensitive unique). Returns `201`, `409 DUPLICATE_DEPARTMENT_NAME` / `DUPLICATE_DEPARTMENT_CODE`.
+- **`PATCH /api/departments/:id`** — Updates department details and validates `departmentHead` is an active employee.
+- **`PATCH /api/departments/:id/status`** — `{ "isActive": boolean }`. Blocks deactivation with `409 DEPARTMENT_HAS_ACTIVE_EMPLOYEES` if active employees remain assigned.
+- **`DELETE /api/departments/:id`** — Blocks deletion with `409 DEPARTMENT_HAS_EMPLOYEES` if any employees reference the department.
+
+---
+
+## 4. Employee Management (`/api/employees`)
+
+### Permissions & Field Scoping
+- **`Admin`, `HR`:** Full directory visibility, employee creation (`POST`), profile updates (`PATCH`), and status changes (`PATCH /:id/status`; HR cannot modify an Admin user's status).
+- **`Manager`:** Views full details (including `phone`, `address`) for self and direct reports (`?scope=team`), and directory-safe projection for other peers (`403` on mutations).
+- **`Employee`:** Views complete personal profile (`GET /api/employees/me` or own ID) and directory-safe projection for peers without personal `phone`/`address` (`403` on mutations).
+- **`DELETE /api/employees/:id`:** `Admin` only (blocks deleting self, department heads, or managers with direct reports).
+
+### Endpoints
+
+- **`GET /api/employees`** — Paginated directory supporting `?search=` (name, email, employeeId, designation), `?department=`, `?employmentStatus=`, `?employmentType=`, `?scope=team`, `?sortBy=joiningDate|firstName|employeeId`, `?sortOrder=asc|desc`.
+- **`GET /api/employees/me`** — Returns the authenticated caller's complete linked Employee profile (`404 EMPLOYEE_PROFILE_NOT_FOUND` if unlinked).
+- **`GET /api/employees/:id`** — Role-scoped employee profile (`400 INVALID_ID`, `404 EMPLOYEE_NOT_FOUND`).
+- **`POST /api/employees`** — Atomically creates `User` (defaulting strictly to `employee` role, rejecting HR elevation with `403 PRIVILEGE_ESCALATION`) and `Employee` inside a MongoDB ACID transaction (`201`). Validates active `department` and `reportingManager`, never returning `password` or `passwordHash`.
+- **`PATCH /api/employees/:id`** — Updates employee fields inside a transaction, prevents circular `reportingManager` hierarchies (`400 CIRCULAR_REPORTING_HIERARCHY`), and synchronizes `User.name` / `User.email`. Blocks changing `role` or `password` (`403`).
+- **`PATCH /api/employees/:id/status`** — `{ "employmentStatus": "active" | "inactive" | "terminated" }`. Atomically syncs `User.isActive` and increments `User.tokenVersion` to immediately revoke sessions for inactive/terminated employees.
+- **`DELETE /api/employees/:id`** — Blocks `409 EMPLOYEE_IS_DEPARTMENT_HEAD` / `EMPLOYEE_HAS_DIRECT_REPORTS`; when unreferenced, deletes both `Employee` and linked `User` inside a transaction.
+
+---
+
+_Additional endpoint groups (`/api/attendance`, `/api/leaves`, `/api/projects`, `/api/project-members`, `/api/tasks`, `/api/comments`, `/api/notifications`, `/api/dashboard`, `/api/analytics`) will be documented incrementally as Phases 5–8 are implemented and verified._

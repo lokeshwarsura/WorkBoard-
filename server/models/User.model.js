@@ -71,7 +71,13 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-userSchema.index({ employee: 1 }, { unique: true, sparse: true });
+userSchema.index(
+  { employee: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { employee: { $type: 'objectId' } },
+  }
+);
 userSchema.index({ role: 1, isActive: 1 });
 
 /**

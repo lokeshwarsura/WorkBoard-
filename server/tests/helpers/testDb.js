@@ -39,6 +39,11 @@ const connectTestDB = async () => {
     );
   }
 
+  // Ensure collections & indexes match current schemas prior to multi-document ACID transactions
+  await Promise.all(
+    Object.values(mongoose.models).map((model) => model.syncIndexes())
+  );
+
   return mongoose.connection.name;
 };
 

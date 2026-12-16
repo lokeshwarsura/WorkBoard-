@@ -53,7 +53,10 @@ describe('Checkpoint 2 — User Model, JWT/Cookie Utils & Auth Service', () => {
       const empIdx = indexes.find(([fields]) => fields.employee === 1);
 
       expect(emailIdx[1]).toMatchObject({ unique: true });
-      expect(empIdx[1]).toMatchObject({ unique: true, sparse: true });
+      expect(empIdx[1]).toMatchObject({
+        unique: true,
+        partialFilterExpression: { employee: { $type: 'objectId' } },
+      });
     });
 
     it('rejects invalid email and unauthorized role values on schema validation', () => {

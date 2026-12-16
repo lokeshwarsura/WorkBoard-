@@ -7,6 +7,10 @@ import LoginPage from './pages/LoginPage';
 import SystemStatusPage from './pages/SystemStatusPage';
 import DashboardPage from './pages/DashboardPage';
 import UsersPage from './pages/UsersPage';
+import EmployeesPage from './pages/EmployeesPage';
+import EmployeeDetailPage from './pages/EmployeeDetailPage';
+import DepartmentsPage from './pages/DepartmentsPage';
+import DepartmentDetailPage from './pages/DepartmentDetailPage';
 import ProfilePage from './pages/ProfilePage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage';
@@ -61,26 +65,10 @@ export default function App() {
                 />
               </Route>
 
-              <Route
-                path="/employees"
-                element={
-                  <ModulePlaceholderPage
-                    title="Employee Directory"
-                    phase="Phase 4"
-                    description="Employee directory, reporting hierarchy, and availability overview."
-                  />
-                }
-              />
-              <Route
-                path="/departments"
-                element={
-                  <ModulePlaceholderPage
-                    title="Departments"
-                    phase="Phase 4"
-                    description="Department management, department heads, and team groupings."
-                  />
-                }
-              />
+              <Route path="/employees" element={<EmployeesPage />} />
+              <Route path="/employees/:id" element={<EmployeeDetailPage />} />
+              <Route path="/departments" element={<DepartmentsPage />} />
+              <Route path="/departments/:id" element={<DepartmentDetailPage />} />
               <Route
                 path="/attendance"
                 element={

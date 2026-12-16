@@ -35,7 +35,13 @@ export default function AppLayout() {
     })).filter((section) => section.items.length > 0);
   }, [user?.role]);
 
-  const pageTitle = ROUTE_TITLES[location.pathname] || 'WorkBoard';
+  const pageTitle =
+    ROUTE_TITLES[location.pathname] ||
+    (location.pathname.startsWith('/employees/')
+      ? 'Employee Profile'
+      : location.pathname.startsWith('/departments/')
+      ? 'Department Details'
+      : 'WorkBoard');
 
   const handleLogout = async () => {
     await logout();
