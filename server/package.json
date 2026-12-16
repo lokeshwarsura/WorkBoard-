@@ -1,0 +1,36 @@
+{
+  "name": "workboard-server",
+  "version": "1.0.0",
+  "description": "WorkBoard – Employee & Project Management Platform REST API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node ./node_modules/nodemon/bin/nodemon.js server.js",
+    "test": "node ./node_modules/jest/bin/jest.js --runInBand"
+  },
+  "keywords": [
+    "workboard",
+    "mern",
+    "express",
+    "mongodb",
+    "hr",
+    "project-management"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-mongo-sanitize": "^2.2.0",
+    "express-rate-limit": "^7.5.0",
+    "express-validator": "^7.2.1",
+    "helmet": "^8.0.0",
+    "mongoose": "^8.9.5",
+    "morgan": "^1.10.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nodemon": "^3.1.9",
+    "supertest": "^7.0.0"
+  }
+}
