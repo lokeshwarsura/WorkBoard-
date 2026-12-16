@@ -21,6 +21,29 @@ describe('Phase 2 Backend Foundation', () => {
       });
       expect(res.body.data).toHaveProperty('database.status');
     });
+
+    it('allows credentialed CORS for configured localhost:5175 origin and blocks untrusted origins', async () => {
+      const allowedRes = await request(app)
+        .options('/api/auth/login')
+        .set('Origin', 'http://localhost:5175')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'Content-Type,X-CSRF-Token');
+
+      expect(allowedRes.statusCode).toBe(204);
+      expect(allowedRes.headers['access-control-allow-origin']).toBe(
+        'http://localhost:5175'
+      );
+      expect(allowedRes.headers['access-control-allow-credentials']).toBe(
+        'true'
+      );
+
+      const blockedRes = await request(app)
+        .get('/api/health')
+        .set('Origin', 'https://untrusted.example.com');
+
+      expect(blockedRes.statusCode).toBe(403);
+      expect(blockedRes.body.errorCode).toBe('CORS_ERROR');
+    });
   });
 
   describe('404 & Error Handling Middleware', () => {
