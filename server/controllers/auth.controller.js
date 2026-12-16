@@ -1,0 +1,145 @@
+const env = require('../config/env');
+const asyncHandler = require('../utils/asyncHandler');
+const { sendSuccess } = require('../utils/apiResponse');
+const authService = require('../services/auth.service');
+const {
+  setAuthCookies,
+  clearAuthCookies,
+  generateCsrfToken,
+  buildCsrfCookieOptions,
+} = require('../utils/jwt.utils');
+
+const login = asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const { user, accessToken, csrfToken } = await authService.loginUser({
+    email,
+    password,
+  });
+
+  setAuthCookies(res, { accessToken, csrfToken });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Login successful',
+    data: {
+      user,
+      csrfToken,
+    },
+  });
+});
+
+const logout = asyncHandler(async (req, res) => {
+  await authService.logoutUser(req.user.id);
+  clearAuthCookies(res);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Logged out successfully',
+    data: { loggedOut: true },
+  });
+});
+
+const getMe = asyncHandler(async (req, res) => {
+  const user = await authService.getCurrentUser(req.user.id);
+
+  let csrfToken = req.cookies?.[env.CSRF_COOKIE_NAME];
+  if (!csrfToken) {
+    csrfToken = generateCsrfToken();
+    res.cookie(env.CSRF_COOKIE_NAME, csrfToken, buildCsrfCookieOptions());
+  }
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Current user retrieved',
+    data: {
+      user,
+      csrfToken,
+    },
+  });
+});
+
+const createUser = asyncHandler(async (req, res) => {
+  const created = await authService.createUser({
+    actor: req.user,
+    name: req.body.name,
+    email: req.body.email,
+    password: req.body.password,
+    role: req.body.role,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 201,
+    message: 'User account created successfully',
+    data: { user: created },
+  });
+});
+
+const listUsers = asyncHandler(async (req, res) => {
+  const result = await authService.listUsers({
+    actor: req.user,
+    page: req.query.page,
+    limit: req.query.limit,
+    search: req.query.search,
+    role: req.query.role,
+    isActive: req.query.isActive,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Users retrieved successfully',
+    data: result.users,
+    meta: result.meta,
+  });
+});
+
+const getUserById = asyncHandler(async (req, res) => {
+  const user = await authService.getUserById({
+    actor: req.user,
+    targetUserId: req.params.id,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'User retrieved successfully',
+    data: { user },
+  });
+});
+
+const updateUserRole = asyncHandler(async (req, res) => {
+  const user = await authService.updateUserRole({
+    actor: req.user,
+    targetUserId: req.params.id,
+    role: req.body.role,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'User role updated successfully',
+    data: { user },
+  });
+});
+
+const updateUserStatus = asyncHandler(async (req, res) => {
+  const user = await authService.updateUserStatus({
+    actor: req.user,
+    targetUserId: req.params.id,
+    isActive: req.body.isActive,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'User account status updated successfully',
+    data: { user },
+  });
+});
+
+module.exports = {
+  login,
+  logout,
+  getMe,
+  createUser,
+  listUsers,
+  getUserById,
+  updateUserRole,
+  updateUserStatus,
+};

@@ -28,7 +28,10 @@ const PORT = Number(process.env.PORT) || 5000;
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 const MONGO_URI = process.env.MONGO_URI || '';
 const JWT_SECRET = process.env.JWT_SECRET || '';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
+const JWT_COOKIE_NAME = process.env.JWT_COOKIE_NAME || 'wb_access_token';
+const CSRF_COOKIE_NAME = process.env.CSRF_COOKIE_NAME || 'wb_csrf_token';
+const COOKIE_SAME_SITE = process.env.COOKIE_SAME_SITE || 'lax';
 const COMPANY_TIMEZONE = validateTimezone(
   process.env.COMPANY_TIMEZONE || 'Asia/Kolkata'
 );
@@ -54,6 +57,9 @@ module.exports = {
   MONGO_URI,
   JWT_SECRET,
   JWT_EXPIRES_IN,
+  JWT_COOKIE_NAME,
+  CSRF_COOKIE_NAME,
+  COOKIE_SAME_SITE,
   COMPANY_TIMEZONE,
   ATTENDANCE_LATE_CUTOFF,
   isProduction: NODE_ENV === 'production',

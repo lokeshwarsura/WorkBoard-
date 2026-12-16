@@ -6,20 +6,45 @@ WorkBoard is an integrated enterprise MERN stack platform combining **WorkEase**
 
 ---
 
-## Key Differentiators
+## Key Differentiators & Implemented Features
 
-- **Unified Availability-Aware Task Assignment:** Managers see employee attendance status, approved leave conflicts, and active task workload before assigning tasks.
-- **Strict Role-Based Access Control (RBAC):** Backend-enforced permissions across `Admin`, `HR`, `Manager`, and `Employee` roles, including object-level reporting-line and project-membership checks.
-- **Company Timezone Accuracy:** Server-side `Asia/Kolkata` workday boundary calculation (`09:30` cutoff) with UTC timestamp storage.
-- **Transactional Data Integrity:** Designed for MongoDB Atlas replica-set multi-document ACID transactions.
+- **Secure Cookie-Based Authentication & RBAC (Phase 3):**
+  - JWT access tokens stored strictly in **`HttpOnly` cookies** (`SameSite=lax`, `Secure` in production) — never exposed in JSON payloads or `localStorage`.
+  - **Double-submit CSRF protection** (`wb_csrf_token` + `X-CSRF-Token` validated via `crypto.timingSafeEqual`).
+  - **Server-side session revocation** via `User.tokenVersion` on logout, role updates, and account deactivation.
+  - **Strict Role-Based & Resource-Level Authorization:** Backend enforcement across `Admin`, `HR`, `Manager`, and `Employee` roles, plus self-or-privileged resource ownership checks and privilege escalation prevention.
+  - **Controlled Onboarding:** Public self-registration is disabled; only `Admin` and `HR` can provision new user accounts (defaulting to `Employee`).
+- **Planned Unified Workforce + Project Workflows (Phases 4–8):**
+  - Availability-aware task assignment surfacing attendance, leave conflicts, and active task overload warnings.
+  - Company timezone (`Asia/Kolkata`, `09:30` cutoff) attendance tracking, reporting-line leave approvals, project memberships, Kanban board, and unified Recharts analytics.
+
+---
+
+## Authentication & System Architecture
+
+```text
+Browser (React + Vite)
+  ├── AuthContext restores session via GET /api/auth/me (HttpOnly cookie)
+  ├── Axios attaches X-CSRF-Token on POST/PUT/PATCH/DELETE (no JWT in localStorage)
+  └── ProtectedRoute + RoleRoute guard UI views (mirrored by backend RBAC)
+        │
+        ▼ (Vite /api proxy or CORS withCredentials)
+Express 4 API (server/)
+  ├── Security Middleware: Helmet, CORS, Rate Limiters, express-mongo-sanitize, cookie-parser
+  ├── Auth & RBAC Middleware: authenticate -> csrfProtection -> authorizeRoles / authorizeSelfOrRoles
+  ├── Validation: express-validator + centralized error normalization
+  ├── Service Layer: bcryptjs hashing, timing-safe auth, privilege escalation guards
+  └── Mongoose Models -> MongoDB Atlas Replica Set (workboard / isolated workboard_test)
+```
 
 ---
 
 ## Technology Stack
 
-- **Frontend:** React.js, Vite, JavaScript, Tailwind CSS, React Router DOM, Axios, Lucide React, Recharts
-- **Backend:** Node.js, Express.js, Mongoose ODM, JWT, bcrypt, Helmet, CORS, Express Rate Limit, Express Validator
-- **Database:** MongoDB Atlas
+- **Frontend:** React.js 18, Vite 7, JavaScript, Tailwind CSS 3, React Router DOM 7, Axios, Lucide React
+- **Backend:** Node.js, Express.js 4, Mongoose ODM 8, JSON Web Tokens (`jsonwebtoken`), `bcryptjs`, `cookie-parser`, Helmet, CORS, Express Rate Limit, Express Validator, `express-mongo-sanitize`
+- **Database:** MongoDB Atlas (replica set enabled)
+- **Testing:** Jest, Supertest, Vitest, React Testing Library
 
 ---
 
@@ -29,35 +54,80 @@ WorkBoard is an integrated enterprise MERN stack platform combining **WorkEase**
 WorkBoard/
 ├── client/          # React + Vite + Tailwind CSS frontend
 ├── server/          # Express + Mongoose modular backend
-├── docs/            # Architecture diagrams, screenshots, API & Code0 docs
+├── docs/            # Verification ledger, API docs, Code0 log, screenshots
 ├── .env.example     # Environment variable template
 └── README.md
 ```
 
 ---
 
-## Local Setup Instructions
+## Local Setup & Running Instructions
 
 ### 1. Prerequisites
 - Node.js `v18+` (verified locally on `v24.15.0`)
 - MongoDB Atlas cluster URI (replica set enabled)
 
-### 2. Backend Setup
+### 2. Backend Setup (`server/`)
 ```bash
 cd server
 cp .env.example .env
-# Edit server/.env with your MONGO_URI and JWT_SECRET
+```
+Configure `server/.env`:
+- `NODE_ENV=development`
+- `PORT=5000`
+- `CLIENT_URL=http://localhost:5173`
+- `MONGO_URI=` your MongoDB Atlas URI ending with `/workboard`
+- `MONGO_TEST_URI=` *(optional; test runner defaults safely to isolated `*_test` database)*
+- `JWT_SECRET=` strong random secret (`32+` characters)
+- `JWT_EXPIRES_IN=1d` *(or `7d`)*
+- `COMPANY_TIMEZONE=Asia/Kolkata`
+- `ATTENDANCE_LATE_CUTOFF=09:30`
+
+Install dependencies, seed demo users, and run backend:
+```bash
 npm install
+npm run seed
 npm run dev
 ```
 
-### 3. Frontend Setup
+### 3. Frontend Setup (`client/`)
 ```bash
 cd client
 cp .env.example .env
 npm install
 npm run dev
 ```
+Open `http://localhost:5173` in Chrome.
+
+---
+
+## Demo Accounts (Local Development Only)
+
+After running `npm --prefix server run seed` (blocked automatically in `production` mode), the following accounts are available in development:
+
+| Role | Email | Default Dev Password |
+| :--- | :--- | :--- |
+| **Admin** | `admin@workboard.io` | `WorkBoard@123` *(or `SEED_DEMO_PASSWORD`)* |
+| **HR** | `hr@workboard.io` | `WorkBoard@123` *(or `SEED_DEMO_PASSWORD`)* |
+| **Manager** | `manager@workboard.io` | `WorkBoard@123` *(or `SEED_DEMO_PASSWORD`)* |
+| **Employee** | `employee@workboard.io` | `WorkBoard@123` *(or `SEED_DEMO_PASSWORD`)* |
+
+---
+
+## Running Tests & Production Build
+
+- **Backend unit & isolated-DB integration tests:**
+  ```bash
+  npm --prefix server test
+  ```
+- **Frontend UI & route guard tests:**
+  ```bash
+  npm --prefix client test
+  ```
+- **Frontend production build:**
+  ```bash
+  npm --prefix client run build
+  ```
 
 ---
 
@@ -65,7 +135,7 @@ npm run dev
 
 - [x] **Phase 1:** Requirements, Architecture, Database Schema & RBAC Plan
 - [x] **Phase 2:** Project Setup & Backend/Frontend Foundation
-- [ ] **Phase 3:** Authentication & RBAC
+- [x] **Phase 3:** Authentication & Role-Based Authorization
 - [ ] **Phase 4:** Employee & Department Management
 - [ ] **Phase 5:** Attendance & Leave Management
 - [ ] **Phase 6:** Project & Team Management
@@ -77,7 +147,18 @@ npm run dev
 
 ---
 
+## Code0 AI-Assisted Development & Known Limitations
+
+- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
+- **Known Current Limitations (Phase 3 Scope):**
+  - Workforce (Employees/Departments), Attendance, Leaves, Projects, Tasks, and Analytics routes render scoped Phase 4–8 placeholders until their respective phases are built.
+  - Password reset / forgot-password email delivery is deferred outside the MVP scope.
+  - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.
+
+---
+
 ## Documentation Links
 
 - [API Documentation](docs/API_DOCUMENTATION.md)
+- [Phase Verification Ledger](docs/PHASE_VERIFICATION.md)
 - [Code0 Usage Log](docs/CODE0_USAGE.md)
