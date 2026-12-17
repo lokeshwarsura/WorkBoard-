@@ -156,7 +156,7 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - [x] **Phase 6:** Project, Membership, Task & Kanban Management
 - [x] **Phase 7:** Role-Based Dashboards & Analytics (Recharts + Aggregation Pipelines)
 - [x] **Phase 8:** Final Integration, Notifications, Account Settings & Application Polish
-- [x] **Phase 9:** End-to-End QA, Bug Fixes, Security Regression & Verification *(Chrome live walkthrough & screenshots pending developer Chrome session)*
+- [x] **Phase 9:** End-to-End QA, Bug Fixes, Security Regression & Live Chrome Verification *(Desktop/Tablet/Mobile Chrome QA + 17 screenshots completed)*
 
 ---
 
@@ -167,7 +167,7 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
   - Password reset / forgot-password email delivery and external push/SMS providers are deferred outside MVP scope.
   - Default annual leave quotas (`annual: 18`, `sick: 10`, `casual: 8`) are configured globally via `DEFAULT_LEAVE_QUOTAS` without custom per-employee accrual schedules.
   - In-app notifications use lightweight header polling (`45s` when tab is visible) rather than WebSockets.
-  - Automated Chrome DevTools browser verification failed to connect (`DevToolsActivePort` missing), so live Chrome UI walkthrough across all four demo accounts, `docs/screenshots/` captures, and developer execution of CodeZero `Activities #1–#6` remain pending manual verification.
+  - Developer execution of CodeZero `Activities #1–#6` in VS Code remains pending manual runs (`0 / 3–5` completed in `docs/CODE0_USAGE.md`).
   - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.
 
 ---
@@ -186,10 +186,24 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - **In-App Notification Center (`NotificationBell` & `/api/notifications`):** Persists private notifications (`leave_submitted`, `leave_approved`, `leave_rejected`, `task_assigned`, `task_status_changed`, `project_member_added`, `project_updated`) with ownership enforcement (`403`/`404`), duplicate suppression, non-blocking dispatch, unread count badge, All/Unread tabs, mark-read, mark-all-read, delete, and deep navigation.
 - **Bundle Splitting & Polish:** Route-level `React.lazy` + Rollup `manualChunks` reduced the initial entry bundle from `1,002.35 kB` (`272.26 kB` gzip) to `33.57 kB` (`10.00 kB` gzip), eliminating Vite `>500 kB` chunk warnings.
 
-## Phase 9: End-to-End QA, Bug Fixes & Verification
+## Phase 9: End-to-End QA, Bug Fixes & Chrome Verification
 
 - **Cross-Module & Security Regression (`server/tests/e2e-security.integration.test.js`):** Verifies end-to-end onboarding, check-in/check-out, leave notification & approval lifecycle, project/task Kanban completion & `100%` progress updates, role dashboards vs `/api/analytics/reports` restrictions, settings password rotation & logout revocation, strict `Asia/Kolkata` task overdue calculation across UTC midnight, CSRF enforcement, invalid calendar date rejections (`2026-02-30`), unsafe URI checks, and referential integrity blocks (`12/12` backend Jest suites, `79/79` tests passing).
-- **Frontend QA & Polish (`client/src/tests/e2e-qa.ui.test.jsx`):** Hardens employee read-only state for completed (`done`) Kanban/drawer tasks, gracefully transitions unlinked Admins on `/attendance` and `/leaves` to team management views when no employee profile exists, updates `SystemStatusPage` release badge (`WorkBoard v1.0`), removes dead `ModulePlaceholderPage.jsx`, and passes `8/8` Vitest suites (`31/31` tests) + Vite production build (`4.23s`, `0` warnings). Full details are in [docs/END_TO_END_TEST_REPORT.md](docs/END_TO_END_TEST_REPORT.md).
+- **Frontend QA & Polish (`client/src/tests/e2e-qa.ui.test.jsx`):** Hardens employee read-only state for completed (`done`) Kanban/drawer tasks, gracefully transitions unlinked Admins on `/attendance` and `/leaves` to team management views when no employee profile exists, updates `SystemStatusPage` release badge (`WorkBoard v1.0`), removes dead `ModulePlaceholderPage.jsx`, and passes `8/8` Vitest suites (`31/31` tests) + Vite production build (`4.22s`, `0` warnings).
+- **Live Chrome Responsive QA & Screenshot Verification:** Verified live against Atlas (`workboard`) across all four demo roles (`Admin`, `HR`, `Manager`, `Employee`) and desktop (`1280x800`), tablet (`768x1024`), and mobile (`375x812`) viewports with `0px` horizontal overflow, `0` console/page errors, SVG favicon (`client/index.html`) eliminating `404 /favicon.ico`, and development `apiLimiter` capacity tuning (`server/middleware/rateLimit.middleware.js`) eliminating multi-role `429` throttling. Full QA details are in [docs/END_TO_END_TEST_REPORT.md](docs/END_TO_END_TEST_REPORT.md).
+
+## Screenshots
+
+17 captured UI screenshots across roles and responsive viewports are stored in [`docs/screenshots/`](docs/screenshots):
+
+| View | Capture |
+| :--- | :--- |
+| Login Screen (`1280x800`) | [01-login-desktop.png](docs/screenshots/01-login-desktop.png) |
+| Admin Organization Dashboard (`1280x800`) | [02-admin-dashboard-desktop.png](docs/screenshots/02-admin-dashboard-desktop.png) |
+| Reports & Recharts Analytics (`1280x800`) | [11-reports-desktop.png](docs/screenshots/11-reports-desktop.png) |
+| Notification Popover (`1280x800`) | [13-notifications-desktop.png](docs/screenshots/13-notifications-desktop.png) |
+| Mobile Dashboard (`375x812`) | [15-dashboard-mobile.png](docs/screenshots/15-dashboard-mobile.png) |
+| Mobile Reports (`375x812`) | [17-reports-mobile.png](docs/screenshots/17-reports-mobile.png) |
 
 ## Documentation Links
 

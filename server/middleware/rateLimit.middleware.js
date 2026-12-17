@@ -24,7 +24,7 @@ const createRateLimiter = ({ windowMs, max, message, errorCode }) => {
 
 const apiLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: env.isProduction ? 1000 : 2000,
   message: 'Too many requests from this IP. Please try again later.',
   errorCode: 'RATE_LIMIT_EXCEEDED',
 });
