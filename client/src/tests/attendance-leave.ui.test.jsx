@@ -543,8 +543,26 @@ describe('Phase 5 Frontend Attendance & Leave Management UI', () => {
             canReview: true,
             requiredApprover: 'Admin',
           },
+          {
+            id: 'ap-admin-self',
+            employee: {
+              id: 'e1',
+              fullName: 'Lokeshwar Sura',
+              employeeId: 'WB-001',
+              role: 'admin',
+              department: { id: 'd1', name: 'Engineering' },
+            },
+            leaveType: 'casual',
+            startDate: '2026-12-22T00:00:00.000Z',
+            endDate: '2026-12-22T00:00:00.000Z',
+            totalDays: 1,
+            reason: 'Admin self-approval leave',
+            status: 'pending',
+            canReview: true,
+            requiredApprover: 'Admin',
+          },
         ],
-        meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+        meta: { page: 1, limit: 10, total: 2, totalPages: 1 },
       };
     });
 
@@ -559,16 +577,17 @@ describe('Phase 5 Frontend Attendance & Leave Management UI', () => {
       ).toBeInTheDocument();
     });
 
-    // Approval Queue loads scope='approvals' and shows Approve/Reject for HR leave
+    // Approval Queue loads scope='approvals' and shows Approve/Reject for HR leave AND Admin self-approval leave
     fireEvent.click(screen.getByRole('button', { name: /Approval Queue/i }));
     await waitFor(() => {
       expect(leaveService.listLeavesRequest).toHaveBeenCalledWith(
         expect.objectContaining({ scope: 'approvals' })
       );
       expect(screen.getByText('Priya Nair')).toBeInTheDocument();
+      expect(screen.getByText('Admin self-approval leave')).toBeInTheDocument();
       expect(
-        screen.getByRole('button', { name: /Approve/i })
-      ).toBeInTheDocument();
+        screen.getAllByRole('button', { name: /Approve/i })
+      ).toHaveLength(2);
     });
 
     // Organization Oversight loads scope='oversight' and never displays Approve/Reject buttons

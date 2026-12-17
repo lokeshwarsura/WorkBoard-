@@ -174,11 +174,11 @@ const dispatchNotifications = async (items = []) => {
 };
 
 /**
- * Notify strictly the authorized hierarchy approver when a leave request is submitted:
- * - Employee -> assigned Reporting Manager
- * - Manager -> active HR users
- * - HR -> active Admin users
- * - Admin -> none (no higher configured approver)
+ * Notify all authorized hierarchy approvers when a leave request is submitted:
+ * - Employee -> assigned Reporting Manager, active HR, and active Admin
+ * - Manager -> active HR and active Admin
+ * - HR -> active Admin
+ * - Admin -> other active Admins (Admin can self-approve via exception)
  * Never exposes private medical/personal reason strings in notification messages.
  */
 const notifyLeaveSubmitted = async ({
@@ -201,37 +201,48 @@ const notifyLeaveSubmitted = async ({
     }
     resolvedRole = resolvedRole || ROLES.EMPLOYEE;
 
-    const fullName = `${applicantEmployee.firstName || ''} ${applicantEmployee.lastName || ''}`.trim() || 'An employee';
-    let recipientUserIds = [];
+    const fullName =
+      `${applicantEmployee.firstName || ''} ${applicantEmployee.lastName || ''}`.trim() ||
+      'An employee';
+    const recipientSet = new Set();
+    const actorStr = toObjectIdString(actorUserId);
+
+    const findActiveUsersByRoles = async (roles) => {
+      const docs = await User.find({
+        role: { $in: roles },
+        isActive: true,
+        isDeleted: { $ne: true },
+        _id: { $ne: actorUserId },
+      })
+        .select('_id')
+        .limit(20);
+      return docs.map((u) => u._id.toString());
+    };
 
     if (resolvedRole === ROLES.ADMIN) {
-      return [];
+      const otherAdmins = await findActiveUsersByRoles([ROLES.ADMIN]);
+      otherAdmins.forEach((id) => recipientSet.add(id));
+    } else if (resolvedRole === ROLES.HR) {
+      const adminIds = await findActiveUsersByRoles([ROLES.ADMIN]);
+      adminIds.forEach((id) => recipientSet.add(id));
+    } else if (resolvedRole === ROLES.MANAGER) {
+      const reviewerIds = await findActiveUsersByRoles([ROLES.HR, ROLES.ADMIN]);
+      reviewerIds.forEach((id) => recipientSet.add(id));
+    } else {
+      if (applicantEmployee.reportingManager) {
+        const mgrUsers = await resolveUserIdsForEmployees([
+          applicantEmployee.reportingManager,
+        ]);
+        mgrUsers
+          .filter((id) => id !== actorStr)
+          .forEach((id) => recipientSet.add(id));
+      }
+      const higherIds = await findActiveUsersByRoles([ROLES.HR, ROLES.ADMIN]);
+      higherIds.forEach((id) => recipientSet.add(id));
     }
 
-    if (resolvedRole === ROLES.HR) {
-      const adminUsers = await User.find({
-        role: ROLES.ADMIN,
-        isActive: true,
-        _id: { $ne: actorUserId },
-      })
-        .select('_id')
-        .limit(10);
-      recipientUserIds = adminUsers.map((u) => u._id.toString());
-    } else if (resolvedRole === ROLES.MANAGER) {
-      const hrUsers = await User.find({
-        role: ROLES.HR,
-        isActive: true,
-        _id: { $ne: actorUserId },
-      })
-        .select('_id')
-        .limit(10);
-      recipientUserIds = hrUsers.map((u) => u._id.toString());
-    } else if (applicantEmployee.reportingManager) {
-      const mgrUsers = await resolveUserIdsForEmployees([
-        applicantEmployee.reportingManager,
-      ]);
-      recipientUserIds = mgrUsers.filter((id) => id !== toObjectIdString(actorUserId));
-    }
+    const recipientUserIds = Array.from(recipientSet);
+    if (recipientUserIds.length === 0) return [];
 
     const daysLabel = `${totalDays || 1} day${Number(totalDays) === 1 ? '' : 's'}`;
     const safeType = String(leaveType || 'leave').toLowerCase();
@@ -257,22 +268,22 @@ const notifyLeaveSubmitted = async ({
 };
 
 /**
- * Notify the applicant when their leave request is approved or rejected.
+ * Notify the applicant (and reporting manager when decided by HR/Admin) when a leave request is reviewed.
  */
 const notifyLeaveReviewed = async ({
   leaveId,
   applicantEmployeeId,
+  applicantRole = null,
+  reportingManagerId = null,
   leaveType,
   decision,
   actorUserId,
 }) => {
   try {
     if (!leaveId || !applicantEmployeeId) return [];
+    const actorStr = toObjectIdString(actorUserId);
     const recipientUsers = await resolveUserIdsForEmployees([applicantEmployeeId]);
-    const targetUsers = recipientUsers.filter(
-      (id) => id !== toObjectIdString(actorUserId)
-    );
-    if (targetUsers.length === 0) return [];
+    const applicantTargets = recipientUsers.filter((id) => id !== actorStr);
 
     const isApproved = decision === 'approved';
     const type = isApproved
@@ -281,18 +292,40 @@ const notifyLeaveReviewed = async ({
     const title = isApproved ? 'Leave Request Approved' : 'Leave Request Rejected';
     const safeType = String(leaveType || 'leave').toLowerCase();
 
-    return dispatchNotifications(
-      targetUsers.map((uid) => ({
-        recipientUserId: uid,
-        type,
-        title,
-        message: `Your ${safeType} leave request has been ${decision}.`,
-        entityType: NOTIFICATION_ENTITY_TYPES.LEAVE,
-        entityId: leaveId,
-        actionPath: '/leaves',
-        dedupeKey: `leave_${decision}:${toObjectIdString(leaveId)}`,
-      }))
-    );
+    const batch = applicantTargets.map((uid) => ({
+      recipientUserId: uid,
+      type,
+      title,
+      message: `Your ${safeType} leave request has been ${decision}.`,
+      entityType: NOTIFICATION_ENTITY_TYPES.LEAVE,
+      entityId: leaveId,
+      actionPath: '/leaves',
+      dedupeKey: `leave_${decision}:${toObjectIdString(leaveId)}`,
+    }));
+
+    if (
+      reportingManagerId &&
+      (!applicantRole || applicantRole === ROLES.EMPLOYEE)
+    ) {
+      const mgrUsers = await resolveUserIdsForEmployees([reportingManagerId]);
+      for (const mgrUid of mgrUsers) {
+        if (mgrUid !== actorStr && !applicantTargets.includes(mgrUid)) {
+          batch.push({
+            recipientUserId: mgrUid,
+            type,
+            title: `Team ${title}`,
+            message: `A direct report's ${safeType} leave request has been ${decision}.`,
+            entityType: NOTIFICATION_ENTITY_TYPES.LEAVE,
+            entityId: leaveId,
+            actionPath: '/leaves',
+            dedupeKey: `leave_${decision}_mgr:${toObjectIdString(leaveId)}:${mgrUid}`,
+          });
+        }
+      }
+    }
+
+    if (batch.length === 0) return [];
+    return dispatchNotifications(batch);
   } catch (error) {
     logger.warn('Failed to prepare leave review notification', {
       message: error?.message,

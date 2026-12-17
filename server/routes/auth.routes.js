@@ -101,4 +101,14 @@ router.patch(
   authController.updateUserStatus
 );
 
+router.delete(
+  '/users/:id',
+  authenticate,
+  csrfProtection,
+  authorizeRoles(ROLES.ADMIN),
+  userIdParamValidator,
+  validateRequest,
+  authController.deleteUser
+);
+
 module.exports = router;

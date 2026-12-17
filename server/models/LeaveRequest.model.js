@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { LEAVE_TYPES, LEAVE_STATUS } = require('../config/constants');
+const { LEAVE_TYPES, LEAVE_STATUS, ROLE_LIST } = require('../config/constants');
 
 const LEAVE_STATUS_LIST = Object.values(LEAVE_STATUS);
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -59,6 +59,14 @@ const leaveRequestSchema = new mongoose.Schema(
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Employee',
+      default: null,
+    },
+    reviewedByRole: {
+      type: String,
+      enum: {
+        values: [...ROLE_LIST, null],
+        message: `Reviewed-by role must be one of: ${ROLE_LIST.join(', ')}`,
+      },
       default: null,
     },
     reviewedAt: {

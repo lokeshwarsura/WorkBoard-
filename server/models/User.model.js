@@ -66,6 +66,19 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+    deletedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     tokenVersion: {
       type: Number,
       default: 0,
@@ -87,6 +100,7 @@ userSchema.index(
   }
 );
 userSchema.index({ role: 1, isActive: 1 });
+userSchema.index({ isDeleted: 1, role: 1, isActive: 1 });
 
 /**
  * Compares a plaintext candidate password against the stored bcrypt passwordHash.
@@ -113,6 +127,7 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     isActive: this.isActive,
     mustChangePassword: Boolean(this.mustChangePassword),
     isProtected: Boolean(this.isProtected),
+    isDeleted: Boolean(this.isDeleted),
     lastLoginAt: this.lastLoginAt,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,

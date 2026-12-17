@@ -33,7 +33,9 @@ const JWT_SECRET = process.env.JWT_SECRET || '';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
 const JWT_COOKIE_NAME = process.env.JWT_COOKIE_NAME || 'wb_access_token';
 const CSRF_COOKIE_NAME = process.env.CSRF_COOKIE_NAME || 'wb_csrf_token';
-const COOKIE_SAME_SITE = process.env.COOKIE_SAME_SITE || 'lax';
+const COOKIE_SAME_SITE = String(process.env.COOKIE_SAME_SITE || 'lax')
+  .trim()
+  .toLowerCase();
 const COMPANY_TIMEZONE = validateTimezone(
   process.env.COMPANY_TIMEZONE || 'Asia/Kolkata'
 );

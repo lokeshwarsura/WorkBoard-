@@ -279,7 +279,7 @@ const listEmployees = async ({
     : 'joiningDate';
   const safeSortDir = String(sortOrder).toLowerCase() === 'asc' ? 1 : -1;
 
-  const filter = {};
+  const filter = { isDeleted: { $ne: true } };
   const isPrivileged = [ROLES.ADMIN, ROLES.HR].includes(actor?.role);
 
   if (department) {
@@ -299,6 +299,7 @@ const listEmployees = async ({
   if (role && ROLE_LIST.includes(String(role).trim().toLowerCase())) {
     const matchingUsers = await User.find({
       role: String(role).trim().toLowerCase(),
+      isDeleted: { $ne: true },
     }).select('_id');
     filter.user = { $in: matchingUsers.map((u) => u._id) };
   }
@@ -661,7 +662,10 @@ const updateEmployee = async ({ actor, employeeId, payload }) => {
   }
 
   await runInTransaction(async (session) => {
-    const employee = await Employee.findById(employeeId).session(session);
+    const employee = await Employee.findOne({
+      _id: employeeId,
+      isDeleted: { $ne: true },
+    }).session(session);
     if (!employee) {
       throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
     }
@@ -796,7 +800,10 @@ const updateEmployeeStatus = async ({
   }
 
   await runInTransaction(async (session) => {
-    const employee = await Employee.findById(employeeId).session(session);
+    const employee = await Employee.findOne({
+      _id: employeeId,
+      isDeleted: { $ne: true },
+    }).session(session);
     if (!employee) {
       throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
     }
@@ -897,7 +904,10 @@ const deleteEmployee = async ({ actor, employeeId }) => {
   }
 
   await runInTransaction(async (session) => {
-    const employee = await Employee.findById(employeeId).session(session);
+    const employee = await Employee.findOne({
+      _id: employeeId,
+      isDeleted: { $ne: true },
+    }).session(session);
     if (!employee) {
       throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
     }

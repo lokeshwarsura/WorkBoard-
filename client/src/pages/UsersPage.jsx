@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -9,18 +11,21 @@ import {
   Plus,
   Search,
   Shield,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   createUserRequest,
+  deleteUserRequest,
   listUsersRequest,
   updateUserRoleRequest,
   updateUserStatusRequest,
 } from '../services/authService';
 import { listDepartmentsRequest } from '../services/departmentService';
 import { listEmployeesRequest } from '../services/employeeService';
+import ConfirmModal from '../components/common/ConfirmModal';
 import StatusBadge from '../components/common/StatusBadge';
 import {
   ROLE_BADGE_VARIANTS,
@@ -82,6 +87,10 @@ export default function UsersPage() {
   const [createForm, setCreateForm] = useState(() => buildInitialCreateForm());
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [lastProvisioned, setLastProvisioned] = useState(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -176,6 +185,14 @@ export default function UsersPage() {
           created?.name || payload.name
         }${empIdText}. User must set a new password on first login.`
       );
+      setLastProvisioned({
+        name: created?.name || payload.name,
+        email: created?.email || payload.email,
+        role: created?.role || payload.role,
+        employeeId: created?.employeeProfile?.employeeId || '',
+        tempPassword: payload.password,
+      });
+      setCopiedCredentials(false);
       setCreateForm(buildInitialCreateForm(departments[0]?.id || ''));
       setShowCreateModal(false);
       await loadUsers(1);
@@ -226,6 +243,39 @@ export default function UsersPage() {
       setError(err.message || 'Failed to update account status');
     } finally {
       setActionBusyId(null);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError('');
+    setNotice('');
+    try {
+      await deleteUserRequest(deleteTarget.id);
+      setNotice(
+        `Deleted user profile for ${deleteTarget.name} (${deleteTarget.email}). Historical audit records remain preserved.`
+      );
+      setDeleteTarget(null);
+      await loadUsers(1);
+    } catch (err) {
+      setError(err.message || 'Failed to delete user profile');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleCopyCredentials = async () => {
+    if (!lastProvisioned) return;
+    const text = `Email: ${lastProvisioned.email}\nTemporary Password: ${lastProvisioned.tempPassword}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedCredentials(true);
+      }
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts
     }
   };
 
@@ -308,10 +358,41 @@ export default function UsersPage() {
       {notice && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          className="flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 sm:flex-row sm:items-center sm:justify-between"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{notice}</span>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{notice}</span>
+          </div>
+          {lastProvisioned && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyCredentials}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+              >
+                {copiedCredentials ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Login Credentials
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss credentials banner"
+                onClick={() => setLastProvisioned(null)}
+                className="rounded-md p-1 text-emerald-700 hover:bg-emerald-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -436,14 +517,26 @@ export default function UsersPage() {
                       {isAdmin && (
                         <td className="px-5 py-3.5 text-right">
                           {!isProtectedTarget ? (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleStatusToggle(item)}
-                              className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
-                            >
-                              {item.isActive ? 'Deactivate' : 'Activate'}
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleStatusToggle(item)}
+                                className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+                              >
+                                {item.isActive ? 'Deactivate' : 'Activate'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => setDeleteTarget(item)}
+                                aria-label={`Delete profile for ${item.name}`}
+                                className="inline-flex items-center gap-1 rounded-md border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete Profile
+                              </button>
+                            </div>
                           ) : (
                             <span className="text-xs font-medium text-slate-400">
                               Protected
@@ -485,6 +578,23 @@ export default function UsersPage() {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Delete User Profile"
+        message={
+          deleteTarget
+            ? `Are you sure you want to delete the profile for ${deleteTarget.name} (${deleteTarget.email}) — Role: ${
+                ROLE_LABELS[deleteTarget.role] || deleteTarget.role
+              }? Access will be revoked and any linked employee record will be marked terminated while historical tasks, projects, attendance, and leave records remain preserved.`
+            : ''
+        }
+        confirmLabel="Delete Profile"
+        confirmVariant="danger"
+        loading={deleting}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+      />
 
       {/* Add User Modal */}
       {showCreateModal && (

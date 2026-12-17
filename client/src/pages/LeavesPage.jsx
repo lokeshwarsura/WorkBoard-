@@ -683,13 +683,15 @@ export default function LeavesPage() {
                     user?.employee &&
                     req.employee?.id &&
                     String(user.employee) === String(req.employee.id);
+                  const isAdminSelfException =
+                    user?.role === ROLES.ADMIN && isOwnRequest;
                   const isAuthorizedApprover =
                     req.canReview !== undefined ? Boolean(req.canReview) : true;
                   const canApproveOrReject =
                     activeTab === 'team' &&
                     canReviewLeaves &&
                     req.status === 'pending' &&
-                    !isOwnRequest &&
+                    (!isOwnRequest || isAdminSelfException) &&
                     isAuthorizedApprover;
                   const canCancel =
                     activeTab === 'my' && req.status === 'pending';
@@ -726,11 +728,14 @@ export default function LeavesPage() {
                         <p className="truncate text-slate-700" title={req.reason}>
                           {req.reason}
                         </p>
-                        {(req.reviewedBy || req.reviewComment) && (
+                        {(req.reviewedBy || req.reviewedByRole || req.reviewComment) && (
                           <p className="mt-0.5 truncate text-xs text-slate-500">
                             {req.reviewedBy?.fullName
                               ? `Reviewed by ${req.reviewedBy.fullName}`
                               : 'Reviewed'}
+                            {req.reviewedByRole
+                              ? ` (${req.reviewedByRole.toUpperCase()})`
+                              : ''}
                             {req.reviewComment ? `: "${req.reviewComment}"` : ''}
                           </p>
                         )}
@@ -780,14 +785,20 @@ export default function LeavesPage() {
                         )}
                         {activeTab === 'team' &&
                           req.status === 'pending' &&
-                          isOwnRequest && (
+                          isOwnRequest &&
+                          !isAdminSelfException && (
                             <span className="text-xs text-slate-400">
                               Self-review blocked
                             </span>
                           )}
                         {!canCancel &&
                           !canApproveOrReject &&
-                          !(activeTab === 'team' && req.status === 'pending' && isOwnRequest) && (
+                          !(
+                            activeTab === 'team' &&
+                            req.status === 'pending' &&
+                            isOwnRequest &&
+                            !isAdminSelfException
+                          ) && (
                             <span className="text-xs text-slate-400">
                               {req.status === 'pending' && req.requiredApprover
                                 ? `Approver: ${req.requiredApprover}`

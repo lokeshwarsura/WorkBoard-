@@ -74,8 +74,20 @@ const listDepartments = async ({
     {
       $lookup: {
         from: 'employees',
-        localField: '_id',
-        foreignField: 'department',
+        let: { deptId: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ['$department', '$$deptId'] },
+                  { $ne: ['$isDeleted', true] },
+                ],
+              },
+            },
+          },
+          { $project: { _id: 1, employmentStatus: 1 } },
+        ],
         as: 'deptEmployees',
       },
     },
@@ -184,14 +196,22 @@ const getDepartmentById = async ({ actor, departmentId }) => {
   }
 
   const employeeFilter = isPrivileged
-    ? { department: department._id }
-    : { department: department._id, employmentStatus: EMPLOYMENT_STATUS.ACTIVE };
+    ? { department: department._id, isDeleted: { $ne: true } }
+    : {
+        department: department._id,
+        employmentStatus: EMPLOYMENT_STATUS.ACTIVE,
+        isDeleted: { $ne: true },
+      };
 
   const [totalEmployees, activeEmployees, members] = await Promise.all([
-    Employee.countDocuments({ department: department._id }),
+    Employee.countDocuments({
+      department: department._id,
+      isDeleted: { $ne: true },
+    }),
     Employee.countDocuments({
       department: department._id,
       employmentStatus: EMPLOYMENT_STATUS.ACTIVE,
+      isDeleted: { $ne: true },
     }),
     Employee.find(employeeFilter)
       .select('employeeId firstName lastName email designation employmentType employmentStatus')
@@ -387,6 +407,7 @@ const updateDepartmentStatus = async ({ actor, departmentId, isActive }) => {
     const activeCount = await Employee.countDocuments({
       department: department._id,
       employmentStatus: EMPLOYMENT_STATUS.ACTIVE,
+      isDeleted: { $ne: true },
     });
     if (activeCount > 0) {
       throw new AppError(

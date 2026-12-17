@@ -125,6 +125,14 @@ const employeeSchema = new mongoose.Schema(
       type: addressSchema,
       default: () => ({}),
     },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -156,6 +164,7 @@ employeeSchema.index({ department: 1, employmentStatus: 1 });
 employeeSchema.index({ reportingManager: 1 });
 employeeSchema.index({ employmentStatus: 1, employmentType: 1 });
 employeeSchema.index({ joiningDate: -1 });
+employeeSchema.index({ isDeleted: 1, employmentStatus: 1 });
 employeeSchema.index({
   firstName: 'text',
   lastName: 'text',

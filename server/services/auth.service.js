@@ -1,9 +1,17 @@
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 const User = require('../models/User.model');
 const Employee = require('../models/Employee.model');
+const Department = require('../models/Department.model');
+const ProjectMember = require('../models/ProjectMember.model');
 const AppError = require('../utils/AppError');
 const env = require('../config/env');
-const { ROLES, ROLE_LIST } = require('../config/constants');
+const { runInTransaction } = require('../utils/transaction.utils');
+const {
+  ROLES,
+  ROLE_LIST,
+  EMPLOYMENT_STATUS,
+} = require('../config/constants');
 const {
   signAccessToken,
   verifyAccessToken,
@@ -35,6 +43,7 @@ const sanitizeUser = (user) => {
       isActive: user.isActive,
       mustChangePassword: Boolean(user.mustChangePassword),
       isProtected: Boolean(user.isProtected),
+      isDeleted: Boolean(user.isDeleted),
       lastLoginAt: user.lastLoginAt || null,
       createdAt: user.createdAt || null,
       updatedAt: user.updatedAt || null,
@@ -118,7 +127,7 @@ const loginUser = async ({ email, password }) => {
     '+passwordHash +tokenVersion'
   );
 
-  if (!user) {
+  if (!user || user.isDeleted) {
     // Perform dummy bcrypt compare to avoid timing-based account enumeration
     await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
     throw new AppError(
@@ -188,7 +197,7 @@ const getCurrentUser = async (userId) => {
   }
 
   const user = await User.findById(userId);
-  if (!user) {
+  if (!user || user.isDeleted) {
     throw new AppError('Authenticated user not found', 401, 'UNAUTHORIZED');
   }
 
@@ -210,7 +219,7 @@ const verifyUserSessionFromToken = async (token) => {
   const decoded = verifyAccessToken(token);
 
   const user = await User.findById(decoded.sub).select('+tokenVersion');
-  if (!user) {
+  if (!user || user.isDeleted) {
     throw new AppError('Authenticated user not found', 401, 'UNAUTHORIZED');
   }
 
@@ -477,7 +486,7 @@ const updateUserRole = async ({ actor, targetUserId, role }) => {
   }
 
   const targetUser = await User.findById(targetUserId).select('+tokenVersion');
-  if (!targetUser) {
+  if (!targetUser || targetUser.isDeleted) {
     throw new AppError('Target user not found', 404, 'USER_NOT_FOUND');
   }
 
@@ -494,6 +503,7 @@ const updateUserRole = async ({ actor, targetUserId, role }) => {
       _id: { $ne: targetUser._id },
       role: ROLES.ADMIN,
       isActive: true,
+      isDeleted: { $ne: true },
     });
     if (otherActiveAdmins === 0) {
       throw new AppError(
@@ -533,10 +543,13 @@ const listUsers = async ({
 
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(50, Math.max(1, Number(limit) || 10));
-  const filter = {};
+  const filter = { isDeleted: { $ne: true } };
 
   if (department) {
-    const deptEmployees = await Employee.find({ department }).select('_id');
+    const deptEmployees = await Employee.find({
+      department,
+      isDeleted: { $ne: true },
+    }).select('_id');
     filter.employee = { $in: deptEmployees.map((e) => e._id) };
   }
 
@@ -544,6 +557,7 @@ const listUsers = async ({
     const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(escaped, 'i');
     const matchingEmployees = await Employee.find({
+      isDeleted: { $ne: true },
       $or: [{ employeeId: regex }, { designation: regex }],
     }).select('_id');
     const matchedEmpIds = matchingEmployees.map((e) => e._id);
@@ -613,7 +627,7 @@ const getUserById = async ({ actor, targetUserId }) => {
   }
 
   const user = await User.findById(targetUserId);
-  if (!user) {
+  if (!user || user.isDeleted) {
     throw new AppError('User not found', 404, 'USER_NOT_FOUND');
   }
 
@@ -649,7 +663,7 @@ const updateUserStatus = async ({ actor, targetUserId, isActive }) => {
   }
 
   const targetUser = await User.findById(targetUserId).select('+tokenVersion');
-  if (!targetUser) {
+  if (!targetUser || targetUser.isDeleted) {
     throw new AppError('Target user not found', 404, 'USER_NOT_FOUND');
   }
 
@@ -666,6 +680,7 @@ const updateUserStatus = async ({ actor, targetUserId, isActive }) => {
       _id: { $ne: targetUser._id },
       role: ROLES.ADMIN,
       isActive: true,
+      isDeleted: { $ne: true },
     });
     if (otherActiveAdmins === 0) {
       throw new AppError(
@@ -693,6 +708,115 @@ const updateUserStatus = async ({ actor, targetUserId, isActive }) => {
   }
 
   return sanitizeUser(targetUser);
+};
+
+/**
+ * Soft-deletes a user profile and marks any linked Employee terminated while preserving historical audit references.
+ * Protects primary protected Admin, self-deletion, and the last active Administrator.
+ */
+const deleteUserProfile = async ({ actor, targetUserId }) => {
+  if (!actor || actor.role !== ROLES.ADMIN) {
+    throw new AppError(
+      'Only Admin users can delete user accounts',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+    throw new AppError('Invalid user ID format', 400, 'INVALID_ID');
+  }
+
+  if (String(actor.id) === String(targetUserId)) {
+    throw new AppError(
+      'Admin cannot delete their own account',
+      400,
+      'CANNOT_DELETE_SELF'
+    );
+  }
+
+  return runInTransaction(async (session) => {
+    const targetUser = await User.findOne({
+      _id: targetUserId,
+      isDeleted: { $ne: true },
+    })
+      .select('+tokenVersion')
+      .session(session);
+
+    if (!targetUser) {
+      throw new AppError('Target user not found', 404, 'USER_NOT_FOUND');
+    }
+
+    if (targetUser.isProtected) {
+      throw new AppError(
+        'Protected administrator accounts cannot be deleted',
+        403,
+        'PROTECTED_ADMIN_ACCOUNT'
+      );
+    }
+
+    if (targetUser.role === ROLES.ADMIN) {
+      const otherActiveAdmins = await User.countDocuments({
+        _id: { $ne: targetUser._id },
+        role: ROLES.ADMIN,
+        isActive: true,
+        isDeleted: { $ne: true },
+      }).session(session);
+      if (otherActiveAdmins === 0) {
+        throw new AppError(
+          'Cannot delete the last active administrator account',
+          409,
+          'PROTECTED_ADMIN_ACCOUNT'
+        );
+      }
+    }
+
+    const now = new Date();
+    targetUser.isDeleted = true;
+    targetUser.deletedAt = now;
+    targetUser.deletedBy = actor.id;
+    targetUser.isActive = false;
+    targetUser.tokenVersion = (targetUser.tokenVersion || 0) + 1;
+    await targetUser.save({ session });
+
+    let linkedEmployeeId = null;
+    const employeeDoc = targetUser.employee
+      ? await Employee.findById(targetUser.employee).session(session)
+      : await Employee.findOne({ user: targetUser._id }).session(session);
+
+    if (employeeDoc) {
+      linkedEmployeeId = employeeDoc._id.toString();
+      employeeDoc.isDeleted = true;
+      employeeDoc.deletedAt = now;
+      employeeDoc.employmentStatus = EMPLOYMENT_STATUS.TERMINATED;
+      await employeeDoc.save({ session });
+
+      await Promise.all([
+        ProjectMember.updateMany(
+          { employee: employeeDoc._id, isActive: true },
+          { $set: { isActive: false } },
+          { session }
+        ),
+        Department.updateMany(
+          { departmentHead: employeeDoc._id },
+          { $set: { departmentHead: null } },
+          { session }
+        ),
+        Employee.updateMany(
+          { reportingManager: employeeDoc._id },
+          { $set: { reportingManager: null } },
+          { session }
+        ),
+      ]);
+    }
+
+    return {
+      deleted: true,
+      softDeleted: true,
+      id: targetUser._id.toString(),
+      employeeId: linkedEmployeeId,
+    };
+  });
 };
 
 /**
@@ -795,5 +919,6 @@ module.exports = {
   listUsers,
   getUserById,
   updateUserStatus,
+  deleteUserProfile,
   changePassword,
 };

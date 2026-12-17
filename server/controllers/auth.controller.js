@@ -148,6 +148,19 @@ const updateUserStatus = asyncHandler(async (req, res) => {
   });
 });
 
+const deleteUser = asyncHandler(async (req, res) => {
+  const result = await authService.deleteUserProfile({
+    actor: req.user,
+    targetUserId: req.params.id,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'User profile deleted successfully',
+    data: result,
+  });
+});
+
 const getSettings = asyncHandler(async (req, res) => {
   const settings = await settingsService.getAccountSettings({
     actor: req.user,
@@ -206,6 +219,7 @@ module.exports = {
   getUserById,
   updateUserRole,
   updateUserStatus,
+  deleteUser,
   getSettings,
   updateProfile,
   changePassword,

@@ -15,7 +15,7 @@ services:
       - key: JWT_EXPIRES_IN
         value: 1d
       - key: COOKIE_SAME_SITE
-        value: lax
+        value: none
       - key: JWT_COOKIE_NAME
         value: wb_access_token
       - key: CSRF_COOKIE_NAME

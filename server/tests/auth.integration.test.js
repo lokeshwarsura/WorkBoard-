@@ -6,7 +6,9 @@ const app = require('../app');
 const User = require('../models/User.model');
 const Department = require('../models/Department.model');
 const Employee = require('../models/Employee.model');
-const { hashPassword } = require('../services/auth.service');
+const Attendance = require('../models/Attendance.model');
+const authService = require('../services/auth.service');
+const { hashPassword } = authService;
 const { signAccessToken } = require('../utils/jwt.utils');
 const { ROLES } = require('../config/constants');
 const env = require('../config/env');
@@ -504,6 +506,185 @@ describe('Checkpoint 4 — Auth & RBAC Integration Tests (Isolated Test DB)', ()
         .send({ role: ROLES.EMPLOYEE });
       expect(demoteProtected.statusCode).toBe(403);
       expect(demoteProtected.body.errorCode).toBe('PROTECTED_ADMIN_ACCOUNT');
+    });
+
+    it('15. supports temporary-password login for HR/Manager/Employee, password reset, soft Delete Profile with historical audit preservation, and Admin safeguards', async () => {
+      const adminSession = await loginAs('admin.test@workboard.io');
+      const hrSession = await loginAs('hr.test@workboard.io');
+
+      const hrDept = await Department.create({
+        name: 'People Ops',
+        code: 'POP',
+        description: 'People Operations',
+        isActive: true,
+      });
+
+      await User.findByIdAndUpdate(seeded.admin._id, { isProtected: true });
+
+      // Provision a new HR account using mixed case + spaces email & temporary password
+      const hrTempPass = 'HrTemp#2026!';
+      const hrProvRes = await adminSession.agent
+        .post('/api/auth/users')
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({
+          name: 'Priya Nair New',
+          email: 'Priya.HR@WorkBoard.io',
+          password: hrTempPass,
+          role: ROLES.HR,
+          department: hrDept._id.toString(),
+          designation: 'HR Generalist',
+          isActive: true,
+        });
+      expect(hrProvRes.statusCode).toBe(201);
+      const newHrUserId = hrProvRes.body.data.user.id;
+      const newHrEmpId = hrProvRes.body.data.employee.id;
+      expect(hrProvRes.body.data.user.mustChangePassword).toBe(true);
+
+      // Login as newly created HR account using whitespace & uppercase email normalization
+      const newHrAgent = request.agent(app);
+      const hrLoginRes = await newHrAgent
+        .post('/api/auth/login')
+        .send({ email: '  priya.hr@workboard.io  ', password: hrTempPass });
+      expect(hrLoginRes.statusCode).toBe(200);
+      expect(hrLoginRes.body.data.user.role).toBe(ROLES.HR);
+      expect(hrLoginRes.body.data.user.mustChangePassword).toBe(true);
+
+      // Change temporary password -> clears mustChangePassword -> subsequent login works seamlessly
+      const hrFinalPass = 'HrPerm#2027!';
+      const hrPwdChangeRes = await newHrAgent
+        .patch('/api/auth/change-password')
+        .set('X-CSRF-Token', hrLoginRes.body.data.csrfToken)
+        .send({
+          currentPassword: hrTempPass,
+          newPassword: hrFinalPass,
+          confirmPassword: hrFinalPass,
+        });
+      expect(hrPwdChangeRes.statusCode).toBe(200);
+      expect(hrPwdChangeRes.body.data.user.mustChangePassword).toBe(false);
+
+      const postChangeLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'priya.hr@workboard.io', password: hrFinalPass });
+      expect(postChangeLogin.statusCode).toBe(200);
+      expect(postChangeLogin.body.data.user.mustChangePassword).toBe(false);
+
+      // Record an attendance entry for the new HR employee before deletion to verify history preservation
+      const attDoc = await Attendance.create({
+        employee: newHrEmpId,
+        workDate: '2026-12-17',
+        checkInAt: new Date('2026-12-17T03:50:00.000Z'),
+        status: 'present',
+      });
+
+      // Authorization checks on DELETE /api/auth/users/:id
+      const nonAdminDelete = await hrSession.agent
+        .delete(`/api/auth/users/${newHrUserId}`)
+        .set('X-CSRF-Token', hrSession.csrfToken);
+      expect(nonAdminDelete.statusCode).toBe(403);
+
+      const selfDeleteRes = await adminSession.agent
+        .delete(`/api/auth/users/${seeded.admin._id}`)
+        .set('X-CSRF-Token', adminSession.csrfToken);
+      expect(selfDeleteRes.statusCode).toBe(400);
+      expect(selfDeleteRes.body.errorCode).toBe('CANNOT_DELETE_SELF');
+
+      // Provision a secondary Admin so we can test primary protected Admin safeguard
+      const secAdminRes = await adminSession.agent
+        .post('/api/auth/users')
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({
+          name: 'Secondary Admin',
+          email: 'sec.admin.del@workboard.io',
+          password: TEST_PASS,
+          role: ROLES.ADMIN,
+        });
+      expect(secAdminRes.statusCode).toBe(201);
+      const secAdminSession = await loginAs('sec.admin.del@workboard.io');
+
+      const deleteProtectedAdmin = await secAdminSession.agent
+        .delete(`/api/auth/users/${seeded.admin._id}`)
+        .set('X-CSRF-Token', secAdminSession.csrfToken);
+      expect(deleteProtectedAdmin.statusCode).toBe(403);
+      expect(deleteProtectedAdmin.body.errorCode).toBe(
+        'PROTECTED_ADMIN_ACCOUNT'
+      );
+
+      // Delete eligible HR user profile -> soft-deleted, excluded from lists, cannot authenticate, history preserved
+      const deleteHrRes = await adminSession.agent
+        .delete(`/api/auth/users/${newHrUserId}`)
+        .set('X-CSRF-Token', adminSession.csrfToken);
+      expect(deleteHrRes.statusCode).toBe(200);
+      expect(deleteHrRes.body.data.softDeleted).toBe(true);
+
+      const dbDeletedUser = await User.findById(newHrUserId);
+      expect(dbDeletedUser.isDeleted).toBe(true);
+      expect(dbDeletedUser.isActive).toBe(false);
+      expect(dbDeletedUser.deletedAt).toBeInstanceOf(Date);
+
+      const dbDeletedEmp = await Employee.findById(newHrEmpId);
+      expect(dbDeletedEmp.isDeleted).toBe(true);
+      expect(dbDeletedEmp.employmentStatus).toBe('terminated');
+
+      // Historical attendance record stays intact in DB
+      expect(await Attendance.findById(attDoc._id)).not.toBeNull();
+
+      // Deleted user excluded from User Accounts and Employee Directory searches
+      const usersListAfter = await adminSession.agent.get(
+        '/api/auth/users?search=priya.hr'
+      );
+      expect(usersListAfter.body.data).toHaveLength(0);
+
+      const empsListAfter = await adminSession.agent.get(
+        '/api/employees?search=priya.hr'
+      );
+      expect(empsListAfter.body.data).toHaveLength(0);
+
+      // Deleted user's existing session is revoked & login is rejected
+      const staleHrMe = await newHrAgent.get('/api/auth/me');
+      expect(staleHrMe.statusCode).toBe(401);
+
+      const deletedLoginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'priya.hr@workboard.io', password: hrFinalPass });
+      expect(deletedLoginRes.statusCode).toBe(401);
+
+      // Verify deleting the last active Admin is blocked (409) even if not marked isProtected
+      const opAdminRes = await adminSession.agent
+        .post('/api/auth/users')
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({
+          name: 'Operator Admin',
+          email: 'op.admin@workboard.io',
+          password: TEST_PASS,
+          role: ROLES.ADMIN,
+          isActive: false,
+        });
+      expect(opAdminRes.statusCode).toBe(201);
+      await User.findByIdAndUpdate(secAdminRes.body.data.user.id, {
+        isActive: false,
+      });
+      await User.findByIdAndUpdate(seeded.admin._id, { isProtected: false });
+      await expect(
+        authService.deleteUserProfile({
+          actor: {
+            id: opAdminRes.body.data.user.id,
+            role: ROLES.ADMIN,
+          },
+          targetUserId: seeded.admin._id.toString(),
+        })
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: 'PROTECTED_ADMIN_ACCOUNT',
+      });
+      await User.findByIdAndUpdate(seeded.admin._id, { isProtected: true });
+      await User.findByIdAndUpdate(secAdminRes.body.data.user.id, {
+        isActive: true,
+      });
+
+      const delSecAdmin = await adminSession.agent
+        .delete(`/api/auth/users/${secAdminRes.body.data.user.id}`)
+        .set('X-CSRF-Token', adminSession.csrfToken);
+      expect(delSecAdmin.statusCode).toBe(200);
     });
   });
 });

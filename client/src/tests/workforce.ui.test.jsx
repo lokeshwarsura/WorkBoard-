@@ -19,6 +19,7 @@ vi.mock('../services/authService', () => ({
   createUserRequest: vi.fn(),
   updateUserRoleRequest: vi.fn(),
   updateUserStatusRequest: vi.fn(),
+  deleteUserRequest: vi.fn(),
 }));
 
 vi.mock('../services/employeeService', () => ({
@@ -297,6 +298,100 @@ describe('Phase 4 Frontend Employee & Department UI', () => {
       );
       expect(
         screen.getByText(/Created HR account for Priya Nair \(WB-005\)/i)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Copy Login Credentials/i })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('allows Admin on /users to delete an eligible profile via confirmation dialog showing name, email, and role', async () => {
+    authService.getCurrentUserRequest.mockResolvedValueOnce({
+      id: 'u1',
+      name: 'Lokeshwar Sura',
+      email: 'admin@workboard.io',
+      role: 'admin',
+      isProtected: true,
+      isActive: true,
+    });
+
+    authService.listUsersRequest
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'u1',
+            name: 'Lokeshwar Sura',
+            email: 'admin@workboard.io',
+            role: 'admin',
+            isActive: true,
+            isProtected: true,
+            employeeProfile: {
+              id: 'e1',
+              employeeId: 'WB-001',
+              designation: 'Administrator',
+              department: { id: 'd1', name: 'Engineering', code: 'ENG' },
+            },
+          },
+          {
+            id: 'u2',
+            name: 'Priya Nair',
+            email: 'priya.hr@workboard.io',
+            role: 'hr',
+            isActive: true,
+            isProtected: false,
+            employeeProfile: {
+              id: 'e2',
+              employeeId: 'WB-002',
+              designation: 'HR Business Partner',
+              department: { id: 'd1', name: 'Engineering', code: 'ENG' },
+            },
+          },
+        ],
+        meta: { page: 1, limit: 10, total: 2, totalPages: 1 },
+      })
+      .mockResolvedValue({
+        data: [
+          {
+            id: 'u1',
+            name: 'Lokeshwar Sura',
+            email: 'admin@workboard.io',
+            role: 'admin',
+            isActive: true,
+            isProtected: true,
+          },
+        ],
+        meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      });
+
+    authService.deleteUserRequest.mockResolvedValueOnce({
+      deleted: true,
+      softDeleted: true,
+      id: 'u2',
+    });
+
+    renderAt('/users');
+
+    await waitFor(() => {
+      expect(screen.getByText('Priya Nair')).toBeInTheDocument();
+    });
+
+    // Protected Admin stays protected; eligible user exposes Delete Profile
+    expect(screen.getByText('Protected')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Delete profile for Priya Nair/i })
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog).getByText(/Priya Nair \(priya\.hr@workboard\.io\) — Role: HR/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Delete Profile/i }));
+
+    await waitFor(() => {
+      expect(authService.deleteUserRequest).toHaveBeenCalledWith('u2');
+      expect(
+        screen.getByText(/Deleted user profile for Priya Nair/i)
       ).toBeInTheDocument();
     });
   });

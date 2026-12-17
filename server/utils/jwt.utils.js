@@ -106,9 +106,12 @@ const verifyCsrfTokenMatch = (cookieToken, headerToken) => {
   return crypto.timingSafeEqual(a, b);
 };
 
+const isCookieSecure = () =>
+  env.isProduction || env.COOKIE_SAME_SITE === 'none';
+
 const buildAccessCookieOptions = () => ({
   httpOnly: true,
-  secure: env.isProduction,
+  secure: isCookieSecure(),
   sameSite: env.COOKIE_SAME_SITE,
   path: '/',
   maxAge: parseExpiresInToMs(env.JWT_EXPIRES_IN),
@@ -116,7 +119,7 @@ const buildAccessCookieOptions = () => ({
 
 const buildCsrfCookieOptions = () => ({
   httpOnly: false,
-  secure: env.isProduction,
+  secure: isCookieSecure(),
   sameSite: env.COOKIE_SAME_SITE,
   path: '/',
   maxAge: parseExpiresInToMs(env.JWT_EXPIRES_IN),
@@ -129,7 +132,7 @@ const setAuthCookies = (res, { accessToken, csrfToken }) => {
 
 const clearAuthCookies = (res) => {
   const base = {
-    secure: env.isProduction,
+    secure: isCookieSecure(),
     sameSite: env.COOKIE_SAME_SITE,
     path: '/',
   };

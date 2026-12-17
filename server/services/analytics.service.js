@@ -109,7 +109,10 @@ const resolveManagerScopeIds = async (managerEmployeeId) => {
   }
 
   const [directReports, ownedProjects, memberRows] = await Promise.all([
-    Employee.find({ reportingManager: managerEmployeeId }).select('_id'),
+    Employee.find({
+      reportingManager: managerEmployeeId,
+      isDeleted: { $ne: true },
+    }).select('_id'),
     Project.find({ owner: managerEmployeeId }).select('_id'),
     ProjectMember.find({ employee: managerEmployeeId, isActive: true }).select(
       'project'
@@ -130,7 +133,7 @@ const resolveManagerScopeIds = async (managerEmployeeId) => {
 
 const aggregateEmployeeMetrics = async (employeeMatch = {}) => {
   const [facet] = await Employee.aggregate([
-    { $match: employeeMatch },
+    { $match: { isDeleted: { $ne: true }, ...employeeMatch } },
     {
       $facet: {
         totals: [
@@ -621,7 +624,7 @@ const aggregateWorkloadMetrics = async ({
   limit = 15,
 }) => {
   const rows = await Employee.aggregate([
-    { $match: employeeMatch },
+    { $match: { isDeleted: { $ne: true }, ...employeeMatch } },
     {
       $lookup: {
         from: Task.collection.name,

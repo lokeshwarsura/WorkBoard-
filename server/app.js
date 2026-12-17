@@ -24,13 +24,14 @@ app.use(helmet());
 
 // Strict CORS configuration allowing configured frontend origins and non-browser API clients (Postman/cURL)
 const allowedOrigins = env.CLIENT_URL.split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      const normalizedOrigin = origin ? origin.trim().replace(/\/+$/, '') : '';
+      if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
       return callback(

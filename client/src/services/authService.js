@@ -50,6 +50,11 @@ export const updateUserStatusRequest = async (userId, isActive) => {
   return response.data.data.user;
 };
 
+export const deleteUserRequest = async (userId) => {
+  const response = await apiClient.delete(`/auth/users/${userId}`);
+  return response.data.data;
+};
+
 export const getAccountSettingsRequest = async () => {
   const response = await apiClient.get('/auth/settings');
   return response.data.data;
