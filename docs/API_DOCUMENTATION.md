@@ -290,3 +290,35 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 - **`GET /api/analytics/leaves`** *(Admin, HR, Manager)* — Returns `{ scope, dateRange, leaves }` (`pendingRequests`, `onLeaveToday`, `byStatus`, `byType`).
 - **`GET /api/analytics/projects`** *(Admin, HR, Manager)* — Returns `{ scope, projects, tasks }` (active/completed/overdue counts, `averageProgress`, `byStatus`, `byPriority`).
 - **`GET /api/analytics/workload`** *(Admin, HR, Manager)* — Returns `{ scope, workload }` (top active employees ranked by `totalActiveTasks`, `highUrgentTasks`, `overdueTasks`, `utilizationPct`, `atOrOverLimit`, and today's attendance/leave availability).
+
+---
+
+## 10. Self-Service Account Settings (`/api/auth/settings`, `/profile`, `/change-password`)
+
+### Security & Field Scoping Rules
+- **Permitted Self-Service Profile Fields:** `firstName`, `lastName`, `phone`, `profileImage` (`http(s)` or relative `/` path only), `address` (`street`, `city`, `state`, `country`, `postalCode`), and `name` (when unlinked; synced cleanly when linked Employee names update).
+- **Privileged Field Blocklist (`403 PRIVILEGE_ESCALATION`):** Any self-service payload containing `role`, `isActive`, `email`, `employeeId`, `department`, `designation`, `reportingManager`, `employmentType`, `employmentStatus`, `joiningDate`, `workloadLimit`, `password*`, or `tokenVersion` is rejected with `403`.
+- **Password Rotation & Session Revocation:** Changing password requires verifying `currentPassword`, hashes with `bcrypt`, updates `passwordChangedAt`, increments `User.tokenVersion` (`+1`) so all previously issued JWT cookies/Bearer tokens fail immediately with `401 SESSION_REVOKED`, and rotates `wb_access_token` + `wb_csrf_token` cookies for the active caller session.
+
+### Endpoints
+
+- **`GET /api/auth/settings`** *(Authenticated)* — Returns `{ user, employee, security: { passwordChangedAt } }` without internal security fields (`passwordHash`, `tokenVersion`).
+- **`PATCH /api/auth/profile`** *(Authenticated + `X-CSRF-Token`)* — Atomically updates permitted personal profile fields across `User` and linked `Employee` inside a MongoDB ACID transaction (`200 OK`, `400 VALIDATION_ERROR`, `403 PRIVILEGE_ESCALATION`).
+- **`PATCH /api/auth/change-password`** *(Authenticated + `X-CSRF-Token` + `authLimiter`)* — Body `{ "currentPassword", "newPassword", "confirmPassword" }`. Returns `200 OK` with `{ user, passwordChangedAt, csrfToken, sessionsRevoked: true }`, `400 INVALID_CURRENT_PASSWORD` / `SAME_PASSWORD` / `VALIDATION_ERROR`.
+
+---
+
+## 11. In-App Notifications (`/api/notifications`)
+
+### Model, Ownership & Workflow Triggers
+- **Schema (`Notification`):** `{ recipient (User ObjectId), type, title, message, entityType, entityId, actionPath, isRead, readAt, timestamps }` with compound indexes `{ recipient: 1, createdAt: -1 }`, `{ recipient: 1, isRead: 1, createdAt: -1 }`, and `{ recipient: 1, dedupeKey: 1, createdAt: -1 }`.
+- **Notification Types (`type`):** `leave_submitted`, `leave_approved`, `leave_rejected`, `task_assigned`, `task_status_changed` (milestone review/completion notifications), `project_member_added`, `project_updated` (material priority/timeline/status/ownership updates).
+- **Privacy, Duplicate Suppression & Resilience:** Recipients see strictly their own notifications (`recipient === req.user.id`); cross-user read/delete attempts return `403 FORBIDDEN`; duplicate events within the active unread/5-minute dedupe window are suppressed; notification write failures are logged safely without aborting primary Leave/Task/Project operations; private leave reason notes are never leaked in notifications.
+
+### Endpoints
+
+- **`GET /api/notifications`** *(Authenticated)* — Paginated list sorted newest-first supporting `?page=1&limit=15&unreadOnly=true|false` (`meta.unreadCount` included).
+- **`GET /api/notifications/unread-count`** *(Authenticated)* — Returns `{ unreadCount }` for the authenticated caller.
+- **`PATCH /api/notifications/read-all`** *(Authenticated + `X-CSRF-Token`)* — Marks all unread caller notifications read (`{ modifiedCount, unreadCount: 0 }`).
+- **`PATCH /api/notifications/:id/read`** *(Authenticated + `X-CSRF-Token`)* — Marks single caller-owned notification read (`400 INVALID_ID`, `403 FORBIDDEN`, `404 NOTIFICATION_NOT_FOUND`).
+- **`DELETE /api/notifications/:id`** *(Authenticated + `X-CSRF-Token`)* — Deletes single caller-owned notification (`400 INVALID_ID`, `403 FORBIDDEN`, `404 NOTIFICATION_NOT_FOUND`).

@@ -1,13 +1,17 @@
 const rateLimit = require('express-rate-limit');
 const env = require('../config/env');
 
-const createRateLimiter = ({ windowMs, max, message, errorCode }) =>
-  rateLimit({
+const createRateLimiter = ({ windowMs, max, message, errorCode }) => {
+  // Skip instantiating MemoryStore interval timers during automated Jest runs
+  if (env.isTest) {
+    return (_req, _res, next) => next();
+  }
+
+  return rateLimit({
     windowMs,
     max,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: () => env.isTest,
     handler: (req, res) => {
       res.status(429).json({
         success: false,
@@ -16,6 +20,7 @@ const createRateLimiter = ({ windowMs, max, message, errorCode }) =>
       });
     },
   });
+};
 
 const apiLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,

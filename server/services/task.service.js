@@ -7,6 +7,7 @@ const ActivityLog = require('../models/ActivityLog.model');
 const Employee = require('../models/Employee.model');
 const AppError = require('../utils/AppError');
 const { runInTransaction } = require('../utils/transaction.utils');
+const notificationService = require('./notification.service');
 const {
   getEmployeeWorkload,
   getApprovedLeaveConflicts,
@@ -571,6 +572,11 @@ const createTask = async ({ actor, payload }) => {
 
     return {
       taskId: created._id,
+      taskTitle: created.title,
+      projectCode: perms.project.projectCode,
+      assigneeEmployeeId: assigneeCheck.employee
+        ? assigneeCheck.employee._id.toString()
+        : null,
       warnings: assigneeCheck.warnings,
       workload: assigneeCheck.employee
         ? {
@@ -583,6 +589,16 @@ const createTask = async ({ actor, payload }) => {
       projectProgress,
     };
   });
+
+  if (result.assigneeEmployeeId) {
+    await notificationService.notifyTaskAssigned({
+      taskId: result.taskId,
+      taskTitle: result.taskTitle,
+      projectCode: result.projectCode,
+      assigneeEmployeeId: result.assigneeEmployeeId,
+      actorUserId: actor.id,
+    });
+  }
 
   const populated = await populateTaskQuery(Task.findById(result.taskId));
   return {
@@ -747,8 +763,45 @@ const updateTask = async ({ actor, taskId, payload }) => {
     }
     await ActivityLog.create(logs, { session, ordered: true });
 
-    return { taskId: task._id, warnings, workload, projectProgress };
+    return {
+      taskId: task._id,
+      taskTitle: task.title,
+      projectCode: perms.project.projectCode,
+      projectOwnerEmployeeId: perms.project.owner
+        ? perms.project.owner.toString()
+        : null,
+      prevAssignee,
+      nextAssigneeStr,
+      prevStatus,
+      nextStatus: task.status,
+      warnings,
+      workload,
+      projectProgress,
+    };
   });
+
+  if (result.nextAssigneeStr && result.nextAssigneeStr !== result.prevAssignee) {
+    await notificationService.notifyTaskAssigned({
+      taskId: result.taskId,
+      taskTitle: result.taskTitle,
+      projectCode: result.projectCode,
+      assigneeEmployeeId: result.nextAssigneeStr,
+      actorUserId: actor.id,
+    });
+  }
+
+  if (result.prevStatus !== result.nextStatus) {
+    await notificationService.notifyTaskStatusChanged({
+      taskId: result.taskId,
+      taskTitle: result.taskTitle,
+      projectCode: result.projectCode,
+      prevStatus: result.prevStatus,
+      nextStatus: result.nextStatus,
+      projectOwnerEmployeeId: result.projectOwnerEmployeeId,
+      assigneeEmployeeId: result.nextAssigneeStr,
+      actorUserId: actor.id,
+    });
+  }
 
   const populated = await populateTaskQuery(Task.findById(result.taskId));
   return {
@@ -881,8 +934,32 @@ const updateTaskStatus = async ({
       );
     }
 
-    return { taskId: task._id, projectProgress };
+    return {
+      taskId: task._id,
+      taskTitle: task.title,
+      projectCode: perms.project.projectCode,
+      projectOwnerEmployeeId: perms.project.owner
+        ? perms.project.owner.toString()
+        : null,
+      assigneeEmployeeId: task.assignee ? task.assignee.toString() : null,
+      prevStatus,
+      nextStatus,
+      projectProgress,
+    };
   });
+
+  if (result.prevStatus !== result.nextStatus) {
+    await notificationService.notifyTaskStatusChanged({
+      taskId: result.taskId,
+      taskTitle: result.taskTitle,
+      projectCode: result.projectCode,
+      prevStatus: result.prevStatus,
+      nextStatus: result.nextStatus,
+      projectOwnerEmployeeId: result.projectOwnerEmployeeId,
+      assigneeEmployeeId: result.assigneeEmployeeId,
+      actorUserId: actor.id,
+    });
+  }
 
   const populated = await populateTaskQuery(Task.findById(result.taskId));
   return {

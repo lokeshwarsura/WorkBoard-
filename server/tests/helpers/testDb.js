@@ -58,8 +58,9 @@ const clearTestCollections = async () => {
 
 const disconnectTestDB = async () => {
   if (mongoose.connection.readyState !== 0) {
-    await mongoose.connection.close();
+    await mongoose.connection.close(true);
   }
+  await mongoose.disconnect();
 };
 
 module.exports = {

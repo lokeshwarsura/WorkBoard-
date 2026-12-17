@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { AlertTriangle, Loader2, X } from 'lucide-react';
 
 export default function ConfirmModal({
@@ -10,6 +11,17 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
 }) {
+  useEffect(() => {
+    if (!isOpen || loading) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && onCancel) {
+        onCancel();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, loading, onCancel]);
+
   if (!isOpen) return null;
 
   const btnStyle =

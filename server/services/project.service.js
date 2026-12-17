@@ -7,6 +7,7 @@ const Department = require('../models/Department.model');
 const Employee = require('../models/Employee.model');
 const AppError = require('../utils/AppError');
 const { runInTransaction } = require('../utils/transaction.utils');
+const notificationService = require('./notification.service');
 const {
   getEmployeeWorkload,
   getApprovedLeaveConflicts,
@@ -507,10 +508,24 @@ const createProject = async ({ actor, payload }) => {
         { session }
       );
 
-      return project._id;
+      return {
+        projectId: project._id,
+        projectName: project.name,
+        projectCode: project.projectCode,
+        ownerEmployeeId: ownerEmployee._id,
+      };
     });
 
-    const populated = await populateProjectById(createdId);
+    await notificationService.notifyProjectMemberAdded({
+      projectId: createdId.projectId,
+      projectName: createdId.projectName,
+      projectCode: createdId.projectCode,
+      memberEmployeeId: createdId.ownerEmployeeId,
+      memberRole: 'lead',
+      actorUserId: actor.id,
+    });
+
+    const populated = await populateProjectById(createdId.projectId);
     return formatProject(populated, {
       memberCount: 1,
       canManage: true,
@@ -540,7 +555,7 @@ const updateProject = async ({ actor, projectId, payload }) => {
     );
   }
 
-  await runInTransaction(async (session) => {
+  const updateMeta = await runInTransaction(async (session) => {
     const ctx = await getProjectAccessContext({ actor, projectId, session });
     if (!ctx.canManage) {
       throw new AppError(
@@ -558,6 +573,12 @@ const updateProject = async ({ actor, projectId, payload }) => {
         'PROJECT_CANCELLED'
       );
     }
+
+    const prevOwner = project.owner?._id?.toString() || project.owner?.toString();
+    const prevPriority = project.priority;
+    const prevEndTime = project.endDate ? new Date(project.endDate).getTime() : null;
+    const prevName = project.name;
+    let newOwnerEmployeeId = null;
 
     if (payload.department) {
       const dept = await Department.findById(payload.department).session(session);
@@ -594,6 +615,9 @@ const updateProject = async ({ actor, projectId, payload }) => {
         );
       }
       project.owner = newOwner._id;
+      if (newOwner._id.toString() !== prevOwner) {
+        newOwnerEmployeeId = newOwner._id.toString();
+      }
 
       await ProjectMember.findOneAndUpdate(
         { project: project._id, employee: newOwner._id },
@@ -625,6 +649,14 @@ const updateProject = async ({ actor, projectId, payload }) => {
 
     await project.save({ session });
 
+    const changes = [];
+    if (project.name !== prevName) changes.push(`name:${project.name}`);
+    if (project.priority !== prevPriority) changes.push(`priority:${project.priority}`);
+    if (new Date(project.endDate).getTime() !== prevEndTime) {
+      changes.push(`deadline:${new Date(project.endDate).toISOString().slice(0, 10)}`);
+    }
+    if (newOwnerEmployeeId) changes.push('owner');
+
     const actorEmployee = ctx.actorEmployee || project.owner;
     await ActivityLog.create(
       [
@@ -637,7 +669,43 @@ const updateProject = async ({ actor, projectId, payload }) => {
       ],
       { session }
     );
+
+    return {
+      projectId: project._id,
+      projectName: project.name,
+      projectCode: project.projectCode,
+      changes,
+      newOwnerEmployeeId,
+    };
   });
+
+  if (updateMeta.newOwnerEmployeeId) {
+    await notificationService.notifyProjectMemberAdded({
+      projectId: updateMeta.projectId,
+      projectName: updateMeta.projectName,
+      projectCode: updateMeta.projectCode,
+      memberEmployeeId: updateMeta.newOwnerEmployeeId,
+      memberRole: 'lead',
+      actorUserId: actor.id,
+    });
+  }
+
+  if (updateMeta.changes.length > 0) {
+    const activeMembers = await ProjectMember.find({
+      project: updateMeta.projectId,
+      isActive: true,
+    }).select('employee');
+
+    await notificationService.notifyProjectUpdated({
+      projectId: updateMeta.projectId,
+      projectName: updateMeta.projectName,
+      projectCode: updateMeta.projectCode,
+      memberEmployeeIds: activeMembers.map((m) => m.employee),
+      summaryText: 'project timeline, priority, or ownership updated',
+      changeKey: updateMeta.changes.join('|'),
+      actorUserId: actor.id,
+    });
+  }
 
   return getProjectById({ actor, projectId });
 };
@@ -656,7 +724,7 @@ const updateProjectStatus = async ({ actor, projectId, status }) => {
 
   const cleanStatus = String(status || '').trim().toLowerCase();
 
-  await runInTransaction(async (session) => {
+  const statusMeta = await runInTransaction(async (session) => {
     const ctx = await getProjectAccessContext({ actor, projectId, session });
     if (!ctx.canManage) {
       throw new AppError(
@@ -700,6 +768,27 @@ const updateProjectStatus = async ({ actor, projectId, status }) => {
       ],
       { session }
     );
+
+    return {
+      projectId: project._id,
+      projectName: project.name,
+      projectCode: project.projectCode,
+    };
+  });
+
+  const activeMembers = await ProjectMember.find({
+    project: statusMeta.projectId,
+    isActive: true,
+  }).select('employee');
+
+  await notificationService.notifyProjectUpdated({
+    projectId: statusMeta.projectId,
+    projectName: statusMeta.projectName,
+    projectCode: statusMeta.projectCode,
+    memberEmployeeIds: activeMembers.map((m) => m.employee),
+    summaryText: `status changed to ${cleanStatus.replace('_', ' ')}`,
+    changeKey: `status:${cleanStatus}`,
+    actorUserId: actor.id,
   });
 
   return getProjectById({ actor, projectId });
@@ -914,7 +1003,7 @@ const addProjectMember = async ({
     );
   }
 
-  await runInTransaction(async (session) => {
+  const memberMeta = await runInTransaction(async (session) => {
     const ctx = await getProjectAccessContext({ actor, projectId, session });
     if (!ctx.canManage) {
       throw new AppError(
@@ -989,6 +1078,19 @@ const addProjectMember = async ({
       ],
       { session }
     );
+
+    return {
+      projectId: ctx.project._id,
+      projectName: ctx.project.name,
+      projectCode: ctx.project.projectCode,
+      memberEmployeeId: employee._id,
+      memberRole: normalizedRole,
+    };
+  });
+
+  await notificationService.notifyProjectMemberAdded({
+    ...memberMeta,
+    actorUserId: actor.id,
   });
 
   const members = await listProjectMembers({ actor, projectId });

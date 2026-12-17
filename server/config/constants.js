@@ -83,6 +83,30 @@ const TASK_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'urgent']);
 
 const DEFAULT_WORKLOAD_LIMIT = 5;
 
+const NOTIFICATION_TYPES = Object.freeze({
+  LEAVE_SUBMITTED: 'leave_submitted',
+  LEAVE_APPROVED: 'leave_approved',
+  LEAVE_REJECTED: 'leave_rejected',
+  TASK_ASSIGNED: 'task_assigned',
+  TASK_STATUS_CHANGED: 'task_status_changed',
+  PROJECT_MEMBER_ADDED: 'project_member_added',
+  PROJECT_UPDATED: 'project_updated',
+});
+
+const NOTIFICATION_TYPE_LIST = Object.freeze(Object.values(NOTIFICATION_TYPES));
+
+const NOTIFICATION_ENTITY_TYPES = Object.freeze({
+  LEAVE: 'leave',
+  TASK: 'task',
+  PROJECT: 'project',
+  EMPLOYEE: 'employee',
+  SYSTEM: 'system',
+});
+
+const NOTIFICATION_ENTITY_TYPE_LIST = Object.freeze(
+  Object.values(NOTIFICATION_ENTITY_TYPES)
+);
+
 module.exports = {
   ROLES,
   ROLE_LIST,
@@ -100,4 +124,8 @@ module.exports = {
   EMPLOYEE_ALLOWED_TASK_STATUSES,
   TASK_PRIORITIES,
   DEFAULT_WORKLOAD_LIMIT,
+  NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_LIST,
+  NOTIFICATION_ENTITY_TYPES,
+  NOTIFICATION_ENTITY_TYPE_LIST,
 };

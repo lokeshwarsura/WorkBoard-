@@ -60,6 +60,15 @@ This document records genuine development activities performed using the **Code0
 - **Independent Verification:** _Pending._
 - **Final Outcome:** _Pending._
 
+### Activity #6 – Phase 8 Account Settings, In-App Notifications, Security & Bundle Optimization Review *(Pending Execution)*
+- **Phase / Branch:** Phase 8 (`main`)
+- **Objective:** Independently review Phase 8 self-service Account Settings (`/settings`), password change `tokenVersion` revocation, in-app notification ownership/duplicate-suppression architecture, workflow notification triggers, Jest open-handle fixes, and Vite/Recharts route splitting.
+- **Suggested Prompt to Submit in Code0:**
+  > Review `server/services/settings.service.js`, `server/services/auth.service.js`, `server/models/Notification.model.js`, `server/services/notification.service.js`, `server/routes/notification.routes.js`, `server/services/leave.service.js`, `server/services/project.service.js`, `server/services/task.service.js`, `client/src/pages/SettingsPage.jsx`, `client/src/components/layout/NotificationBell.jsx`, `client/src/App.jsx`, and `client/vite.config.js`. Check for: (1) notification ownership bypass or cross-user read/delete vulnerabilities, (2) self-service privilege escalation or missing CSRF protection on profile/password updates, (3) `tokenVersion` session invalidation or notification write non-fatal error edge cases, (4) `NotificationBell` polling timer leaks or XSS/open-redirect risks in `actionPath`, and (5) route/chunk splitting correctness across `App.jsx` and `vite.config.js`. List concrete findings with file and line references.
+- **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
+- **Independent Verification:** _Pending._
+- **Final Outcome:** _Pending._
+
 ---
 
 ## Activity Template (For Subsequent Activities #2–#5)

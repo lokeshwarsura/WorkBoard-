@@ -45,3 +45,22 @@ export const updateUserStatusRequest = async (userId, isActive) => {
   });
   return response.data.data.user;
 };
+
+export const getAccountSettingsRequest = async () => {
+  const response = await apiClient.get('/auth/settings');
+  return response.data.data;
+};
+
+export const updateProfileSettingsRequest = async (payload) => {
+  const response = await apiClient.patch('/auth/profile', payload);
+  return response.data.data;
+};
+
+export const changePasswordRequest = async (payload) => {
+  const response = await apiClient.patch('/auth/change-password', payload);
+  const data = response.data.data;
+  if (data?.csrfToken) {
+    setCsrfToken(data.csrfToken);
+  }
+  return data;
+};

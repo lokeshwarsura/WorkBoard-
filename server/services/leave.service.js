@@ -4,6 +4,7 @@ const Employee = require('../models/Employee.model');
 const AppError = require('../utils/AppError');
 const env = require('../config/env');
 const { runInTransaction } = require('../utils/transaction.utils');
+const notificationService = require('./notification.service');
 const { getCompanyWorkDate } = require('../utils/timezone');
 const {
   ROLES,
@@ -355,7 +356,7 @@ const applyLeave = async ({ actor, leaveType, startDate, endDate, reason }) => {
   const cleanType = String(leaveType || '').trim().toLowerCase();
   const cleanReason = typeof reason === 'string' ? reason.trim() : '';
 
-  const { createdId, employeeId } = await runInTransaction(async (session) => {
+  const { createdId, employeeId, employeeInfo } = await runInTransaction(async (session) => {
     const employee = await resolveActorEmployee(actor, {
       session,
       requireActive: true,
@@ -400,7 +401,24 @@ const applyLeave = async ({ actor, leaveType, startDate, endDate, reason }) => {
       { session }
     );
 
-    return { createdId: created._id, employeeId: employee._id };
+    return {
+      createdId: created._id,
+      employeeId: employee._id,
+      employeeInfo: {
+        _id: employee._id,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+        reportingManager: employee.reportingManager,
+      },
+    };
+  });
+
+  await notificationService.notifyLeaveSubmitted({
+    leaveId: createdId,
+    applicantEmployee: employeeInfo,
+    leaveType: cleanType,
+    totalDays,
+    actorUserId: actor.id,
   });
 
   const [populated, balances] = await Promise.all([
@@ -751,89 +769,106 @@ const reviewLeaveRequest = async ({
 
   const cleanComment = typeof reviewComment === 'string' ? reviewComment.trim() : '';
 
-  const updatedId = await runInTransaction(async (session) => {
-    const leave = await LeaveRequest.findById(leaveId)
-      .populate('employee', 'reportingManager employmentStatus')
-      .session(session);
+  const { updatedId, applicantEmployeeId, leaveType } = await runInTransaction(
+    async (session) => {
+      const leave = await LeaveRequest.findById(leaveId)
+        .populate('employee', 'reportingManager employmentStatus')
+        .session(session);
 
-    if (!leave) {
-      throw new AppError('Leave request not found', 404, 'LEAVE_NOT_FOUND');
-    }
+      if (!leave) {
+        throw new AppError('Leave request not found', 404, 'LEAVE_NOT_FOUND');
+      }
 
-    const reviewerEmployeeId = await resolveOptionalActorEmployeeId(actor, session);
-
-    if (
-      reviewerEmployeeId &&
-      leave.employee?._id &&
-      reviewerEmployeeId.toString() === leave.employee._id.toString()
-    ) {
-      throw new AppError(
-        'Forbidden: you cannot approve or reject your own leave request',
-        403,
-        'SELF_LEAVE_REVIEW_FORBIDDEN'
+      const reviewerEmployeeId = await resolveOptionalActorEmployeeId(
+        actor,
+        session
       );
-    }
 
-    if (isManager) {
-      const managerId = leave.employee?.reportingManager
-        ? leave.employee.reportingManager.toString()
-        : null;
       if (
-        !reviewerEmployeeId ||
-        !managerId ||
-        managerId !== reviewerEmployeeId.toString()
+        reviewerEmployeeId &&
+        leave.employee?._id &&
+        reviewerEmployeeId.toString() === leave.employee._id.toString()
       ) {
         throw new AppError(
-          'Forbidden: managers can only approve or reject leave requests for direct reports',
+          'Forbidden: you cannot approve or reject your own leave request',
           403,
-          'FORBIDDEN'
+          'SELF_LEAVE_REVIEW_FORBIDDEN'
         );
       }
-    }
 
-    if (leave.status !== LEAVE_STATUS.PENDING) {
-      throw new AppError(
-        `Cannot ${decision === LEAVE_STATUS.APPROVED ? 'approve' : 'reject'} a leave request with status "${leave.status}"`,
-        409,
-        'INVALID_LEAVE_STATUS_TRANSITION'
-      );
-    }
+      if (isManager) {
+        const managerId = leave.employee?.reportingManager
+          ? leave.employee.reportingManager.toString()
+          : null;
+        if (
+          !reviewerEmployeeId ||
+          !managerId ||
+          managerId !== reviewerEmployeeId.toString()
+        ) {
+          throw new AppError(
+            'Forbidden: managers can only approve or reject leave requests for direct reports',
+            403,
+            'FORBIDDEN'
+          );
+        }
+      }
 
-    if (decision === LEAVE_STATUS.APPROVED) {
-      const approvedOverlap = await LeaveRequest.findOne({
-        _id: { $ne: leave._id },
-        employee: leave.employee._id,
-        status: LEAVE_STATUS.APPROVED,
-        startDate: { $lte: leave.endDate },
-        endDate: { $gte: leave.startDate },
-      }).session(session);
-
-      if (approvedOverlap) {
+      if (leave.status !== LEAVE_STATUS.PENDING) {
         throw new AppError(
-          'Cannot approve leave request because an approved overlapping leave already exists',
+          `Cannot ${decision === LEAVE_STATUS.APPROVED ? 'approve' : 'reject'} a leave request with status "${leave.status}"`,
           409,
-          'OVERLAPPING_LEAVE_REQUEST'
+          'INVALID_LEAVE_STATUS_TRANSITION'
         );
       }
 
-      await assertQuotaAvailableForRequest({
-        employeeId: leave.employee._id,
+      if (decision === LEAVE_STATUS.APPROVED) {
+        const approvedOverlap = await LeaveRequest.findOne({
+          _id: { $ne: leave._id },
+          employee: leave.employee._id,
+          status: LEAVE_STATUS.APPROVED,
+          startDate: { $lte: leave.endDate },
+          endDate: { $gte: leave.startDate },
+        }).session(session);
+
+        if (approvedOverlap) {
+          throw new AppError(
+            'Cannot approve leave request because an approved overlapping leave already exists',
+            409,
+            'OVERLAPPING_LEAVE_REQUEST'
+          );
+        }
+
+        await assertQuotaAvailableForRequest({
+          employeeId: leave.employee._id,
+          leaveType: leave.leaveType,
+          startDate: new Date(leave.startDate),
+          endDate: new Date(leave.endDate),
+          includePending: false,
+          excludeLeaveId: leave._id,
+          session,
+        });
+      }
+
+      leave.status = decision;
+      leave.reviewedBy = reviewerEmployeeId || null;
+      leave.reviewedAt = new Date();
+      leave.reviewComment = cleanComment;
+
+      await leave.save({ session });
+      return {
+        updatedId: leave._id,
+        applicantEmployeeId: leave.employee._id,
         leaveType: leave.leaveType,
-        startDate: new Date(leave.startDate),
-        endDate: new Date(leave.endDate),
-        includePending: false,
-        excludeLeaveId: leave._id,
-        session,
-      });
+      };
     }
+  );
 
-    leave.status = decision;
-    leave.reviewedBy = reviewerEmployeeId || null;
-    leave.reviewedAt = new Date();
-    leave.reviewComment = cleanComment;
-
-    await leave.save({ session });
-    return leave._id;
+  await notificationService.notifyLeaveReviewed({
+    leaveId: updatedId,
+    applicantEmployeeId,
+    leaveType,
+    decision,
+    actorUserId: actor.id,
   });
 
   const populated = await populateLeaveQuery(LeaveRequest.findById(updatedId));

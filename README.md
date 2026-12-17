@@ -25,8 +25,13 @@ WorkBoard is an integrated enterprise MERN stack platform combining **WorkEase**
 - **Project, Membership, Task & Kanban Management (Phase 6):**
   - **Projects & Teams (`/projects`, `/projects/my`, `/projects/:id`):** Unique `projectCode`, active department/owner validation, automatic owner `lead` membership inside MongoDB transactions, validated status transitions (`planning`, `active`, `on_hold`, `completed`, `cancelled`), member addition/removal guards (protecting leads and members with open tasks), safe deletion when empty, and chronological `ActivityLog` history.
   - **Tasks, Kanban & Unified Availability (`/tasks`, `/kanban`):** Enforces active project membership on task assignment, employee `workloadLimit` checks (`409 WORKLOAD_LIMIT_EXCEEDED`), non-blocking approved leave-conflict warnings (`LEAVE_CONFLICT`) when due dates overlap approved leaves, role-based Kanban transitions (`Employee` assigned tasks through `todo → in_progress → in_review`; `Manager`/`Admin` mark `done` setting `completedAt` and recalculating project progress %), and task comments + activity feeds.
-- **Planned Analytics Workflows (Phase 8):**
-  - Organization-wide and team Recharts analytics & reports (`/reports`).
+- **Role-Based Dashboards & Analytics (Phase 7):**
+  - Role-scoped `/dashboard` (`organization` for `Admin`/`HR`, `team` for `Manager` direct reports & projects, `personal` for `Employee`) powered by MongoDB aggregation pipelines in `Asia/Kolkata`.
+  - Interactive **Recharts** analytics & reports (`/reports`, `Admin`/`HR`/`Manager` only) with `YYYY-MM-DD` date-range filtering up to `366` days.
+- **Account Settings, In-App Notifications & Polish (Phase 8):**
+  - **Self-Service Account Settings (`/settings`):** Atomic personal profile updates across `User`/`Employee` blocking privileged field tampering (`403 PRIVILEGE_ESCALATION`), plus bcrypt password rotation that increments `User.tokenVersion` to immediately revoke prior/other sessions.
+  - **In-App Notifications (`NotificationBell` & `/api/notifications`):** Event-driven notifications for leave submissions/approvals/rejections, task assignments & milestone status changes, and project membership/updates with ownership isolation, duplicate suppression, non-blocking error handling, mark-read/read-all, deletion, and entity deep links.
+  - **Performance Optimization:** Route-level `React.lazy` + `<Suspense>` splitting and Rollup `manualChunks` (`vendor-react`, `vendor-recharts`, `vendor-d3`, `vendor-icons`, `vendor-http`), cutting the initial JS entry bundle from `1,002.35 kB` to `33.57 kB`.
 
 ---
 
@@ -150,19 +155,18 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - [x] **Phase 5:** Attendance & Leave Management
 - [x] **Phase 6:** Project, Membership, Task & Kanban Management
 - [x] **Phase 7:** Role-Based Dashboards & Analytics (Recharts + Aggregation Pipelines)
-- [ ] **Phase 8:** Extended Polish, Notifications & Account Settings
+- [x] **Phase 8:** Final Integration, Notifications, Account Settings & Application Polish
 
 ---
 
 ## Code0 AI-Assisted Development & Known Limitations
 
-- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3, Phase 4, Phase 5, Phase 6, and Phase 7 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
-- **Known Current Limitations (Phase 7 Scope):**
-  - Account Settings (`/settings`) remains a scoped placeholder outside Phase 7 scope.
-  - Password reset / forgot-password email delivery is deferred outside the MVP scope.
+- **Code0 (CodeZero) Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3 through Phase 8 review prompts (`Activities #1–#6`) and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
+- **Known Current Limitations (Phase 8 Scope):**
+  - Password reset / forgot-password email delivery and external push/SMS providers are deferred outside MVP scope.
   - Default annual leave quotas (`annual: 18`, `sick: 10`, `casual: 8`) are configured globally via `DEFAULT_LEAVE_QUOTAS` without custom per-employee accrual schedules.
-  - Recharts increases the single Vite production bundle chunk (`>500 kB` advisory without manual Rollup chunk splitting).
-  - Live Chrome UI inspection across all four demo accounts and Code0 Activity #5 remain pending manual execution.
+  - In-app notifications use lightweight header polling (`45s` when tab is visible) rather than WebSockets.
+  - Live Chrome UI walkthrough across all four demo accounts and developer execution of CodeZero `Activities #1–#6` remain pending manual action.
   - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.
 
 ---
@@ -174,6 +178,12 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
   - **Manager (`team` scope):** Metrics strictly filtered to `reportingManager`-linked direct reports and owned/member projects (attendance, pending leaves awaiting review, team workload, project progress, and team activity).
   - **Employee (`personal` scope):** Today's check-in/check-out summary, personal attendance history stats, annual/sick/casual/unpaid leave balances & recent requests, assigned project progress, personal `workloadLimit` utilization, and upcoming task deadlines.
 - **Analytics & Reports (`/reports` & `GET /api/analytics/*`):** Accessible to `Admin`, `HR`, and `Manager` only (`403` for `Employee`). Renders six interactive **Recharts** visualizations (`DepartmentDistributionChart`, `AttendanceTrendChart`, `LeaveTypeChart`, `ProjectStatusChart`, `TaskBreakdownChart`, `WorkloadBarChart`) backed by MongoDB aggregation pipelines with `YYYY-MM-DD` date-range filtering (up to `366` days).
+
+## Phase 8: Final Integration, Account Settings, Notifications & Polish
+
+- **Account Settings (`/settings`):** Exposes `GET /api/auth/settings`, `PATCH /api/auth/profile` (atomic self-service personal contact/name/address updates blocking privileged role/status/department/email edits), and `PATCH /api/auth/change-password` (rotates HTTP-only JWT & CSRF cookies while incrementing `tokenVersion` to revoke prior sessions).
+- **In-App Notification Center (`NotificationBell` & `/api/notifications`):** Persists private notifications (`leave_submitted`, `leave_approved`, `leave_rejected`, `task_assigned`, `task_status_changed`, `project_member_added`, `project_updated`) with ownership enforcement (`403`/`404`), duplicate suppression, non-blocking dispatch, unread count badge, All/Unread tabs, mark-read, mark-all-read, delete, and deep navigation.
+- **Bundle Splitting & Polish:** Route-level `React.lazy` + Rollup `manualChunks` reduced the initial entry bundle from `1,002.35 kB` (`272.26 kB` gzip) to `33.57 kB` (`9.99 kB` gzip), eliminating Vite `>500 kB` chunk warnings.
 
 ## Documentation Links
 

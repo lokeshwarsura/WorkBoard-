@@ -80,6 +80,12 @@ export function AuthProvider({ children }) {
 
   const clearError = useCallback(() => setAuthError(null), []);
 
+  const syncUser = useCallback((nextUser) => {
+    if (nextUser) {
+      setUser(nextUser);
+    }
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
@@ -91,6 +97,7 @@ export function AuthProvider({ children }) {
       logout,
       restoreSession,
       clearError,
+      syncUser,
     }),
     [
       user,
@@ -101,6 +108,7 @@ export function AuthProvider({ children }) {
       logout,
       restoreSession,
       clearError,
+      syncUser,
     ]
   );
 

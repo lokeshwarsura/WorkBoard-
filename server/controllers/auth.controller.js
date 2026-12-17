@@ -2,6 +2,7 @@ const env = require('../config/env');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess } = require('../utils/apiResponse');
 const authService = require('../services/auth.service');
+const settingsService = require('../services/settings.service');
 const {
   setAuthCookies,
   clearAuthCookies,
@@ -133,6 +134,55 @@ const updateUserStatus = asyncHandler(async (req, res) => {
   });
 });
 
+const getSettings = asyncHandler(async (req, res) => {
+  const settings = await settingsService.getAccountSettings({
+    actor: req.user,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Account settings retrieved successfully',
+    data: settings,
+  });
+});
+
+const updateProfile = asyncHandler(async (req, res) => {
+  const settings = await settingsService.updateAccountProfile({
+    actor: req.user,
+    payload: req.body,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Profile settings updated successfully',
+    data: settings,
+  });
+});
+
+const changePassword = asyncHandler(async (req, res) => {
+  const { user, passwordChangedAt, accessToken, csrfToken } =
+    await authService.changePassword({
+      actor: req.user,
+      currentPassword: req.body.currentPassword,
+      newPassword: req.body.newPassword,
+      confirmPassword: req.body.confirmPassword,
+    });
+
+  // Rotate HTTP-only JWT cookie + CSRF cookie for current session while invalidating prior tokens
+  setAuthCookies(res, { accessToken, csrfToken });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Password updated successfully. Other active sessions have been revoked.',
+    data: {
+      user,
+      passwordChangedAt,
+      csrfToken,
+      sessionsRevoked: true,
+    },
+  });
+});
+
 module.exports = {
   login,
   logout,
@@ -142,4 +192,7 @@ module.exports = {
   getUserById,
   updateUserRole,
   updateUserStatus,
+  getSettings,
+  updateProfile,
+  changePassword,
 };

@@ -24,17 +24,17 @@ const PALETTE = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#64748b'];
 
 function ChartCard({ title, subtitle, isEmpty, emptyText, children }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-4">
         <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
         {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
       </div>
       {isEmpty ? (
-        <div className="flex h-60 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-400">
+        <div className="flex h-60 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center text-xs text-slate-400">
           {emptyText || 'No data available for the selected range.'}
         </div>
       ) : (
-        <div className="h-60 w-full">{children}</div>
+        <div className="h-60 w-full min-w-0">{children}</div>
       )}
     </div>
   );

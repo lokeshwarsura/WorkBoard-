@@ -17,6 +17,8 @@ const {
   userIdParamValidator,
   updateRoleValidator,
   updateStatusValidator,
+  updateProfileValidator,
+  changePasswordValidator,
 } = require('../validators/auth.validator');
 
 const router = express.Router();
@@ -30,9 +32,27 @@ router.post(
   authController.login
 );
 
-// Protected session lifecycle
+// Protected session lifecycle & self-service account settings
 router.post('/logout', authenticate, csrfProtection, authController.logout);
 router.get('/me', authenticate, authController.getMe);
+router.get('/settings', authenticate, authController.getSettings);
+router.patch(
+  '/profile',
+  authenticate,
+  csrfProtection,
+  updateProfileValidator,
+  validateRequest,
+  authController.updateProfile
+);
+router.patch(
+  '/change-password',
+  authenticate,
+  csrfProtection,
+  authLimiter,
+  changePasswordValidator,
+  validateRequest,
+  authController.changePassword
+);
 
 // Privileged user provisioning & RBAC management
 router.get(

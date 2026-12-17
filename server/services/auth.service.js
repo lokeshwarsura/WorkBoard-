@@ -446,6 +446,90 @@ const updateUserStatus = async ({ actor, targetUserId, isActive }) => {
   return sanitizeUser(targetUser);
 };
 
+/**
+ * Verifies the caller's current password, validates & hashes the new password with bcrypt,
+ * increments tokenVersion + updates passwordChangedAt to invalidate all prior sessions,
+ * and returns a fresh access token & CSRF token for the active session.
+ */
+const changePassword = async ({
+  actor,
+  currentPassword,
+  newPassword,
+  confirmPassword,
+}) => {
+  if (!actor || !actor.id) {
+    throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
+  }
+
+  if (typeof currentPassword !== 'string' || !currentPassword) {
+    throw new AppError(
+      'Current password is required',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  if (typeof confirmPassword !== 'string' || newPassword !== confirmPassword) {
+    throw new AppError(
+      'New password and confirmation do not match',
+      400,
+      'PASSWORD_MISMATCH'
+    );
+  }
+
+  if (newPassword === currentPassword) {
+    throw new AppError(
+      'New password must be different from your current password',
+      400,
+      'SAME_PASSWORD'
+    );
+  }
+
+  const user = await User.findById(actor.id).select(
+    '+passwordHash +tokenVersion'
+  );
+  if (!user) {
+    throw new AppError('Authenticated user not found', 401, 'UNAUTHORIZED');
+  }
+
+  if (!user.isActive) {
+    throw new AppError(
+      'Account is inactive. Please contact an administrator.',
+      403,
+      'ACCOUNT_INACTIVE'
+    );
+  }
+
+  const isCurrentValid = await user.comparePassword(currentPassword);
+  if (!isCurrentValid) {
+    throw new AppError(
+      'Current password is incorrect',
+      400,
+      'INVALID_CURRENT_PASSWORD'
+    );
+  }
+
+  const newHash = await hashPassword(newPassword);
+  user.passwordHash = newHash;
+  user.passwordChangedAt = new Date();
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save();
+
+  const accessToken = signAccessToken({
+    userId: user._id,
+    role: user.role,
+    tokenVersion: user.tokenVersion,
+  });
+  const csrfToken = generateCsrfToken();
+
+  return {
+    user: sanitizeUser(user),
+    passwordChangedAt: user.passwordChangedAt,
+    accessToken,
+    csrfToken,
+  };
+};
+
 module.exports = {
   BCRYPT_SALT_ROUNDS,
   normalizeEmail,
@@ -460,4 +544,5 @@ module.exports = {
   listUsers,
   getUserById,
   updateUserStatus,
+  changePassword,
 };

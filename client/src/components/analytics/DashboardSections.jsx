@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -8,14 +9,31 @@ import {
   CheckSquare,
   Clock,
   FolderKanban,
+  Loader2,
   Users,
 } from 'lucide-react';
 import KpiStatCard from './KpiStatCard';
-import {
-  AttendanceTrendChart,
-  DepartmentDistributionChart,
-} from './AnalyticsCharts';
 import StatusBadge from '../common/StatusBadge';
+
+const DepartmentDistributionChart = lazy(() =>
+  import('./AnalyticsCharts').then((m) => ({
+    default: m.DepartmentDistributionChart,
+  }))
+);
+const AttendanceTrendChart = lazy(() =>
+  import('./AnalyticsCharts').then((m) => ({
+    default: m.AttendanceTrendChart,
+  }))
+);
+
+function ChartSuspenseFallback() {
+  return (
+    <div className="flex h-72 items-center justify-center rounded-xl border border-slate-200 bg-white p-5 text-xs text-slate-500 shadow-sm">
+      <Loader2 className="mr-2 h-4 w-4 animate-spin text-brand-600" />
+      Loading chart...
+    </div>
+  );
+}
 import {
   ATTENDANCE_STATUS_LABELS,
   ATTENDANCE_STATUS_VARIANTS,
@@ -121,8 +139,10 @@ export function OrganizationDashboardView({ data }) {
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <DepartmentDistributionChart data={employees.byDepartment || []} />
-        <AttendanceTrendChart data={attendance.trends || []} />
+        <Suspense fallback={<ChartSuspenseFallback />}>
+          <DepartmentDistributionChart data={employees.byDepartment || []} />
+          <AttendanceTrendChart data={attendance.trends || []} />
+        </Suspense>
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">

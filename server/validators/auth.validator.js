@@ -68,10 +68,111 @@ const updateStatusValidator = [
     .withMessage('isActive must be a boolean'),
 ];
 
+const ADDRESS_FIELD_LIMITS = {
+  street: 150,
+  city: 80,
+  state: 80,
+  country: 80,
+  postalCode: 20,
+};
+
+const updateProfileValidator = [
+  body('name')
+    .optional()
+    .isString()
+    .withMessage('Name must be a string')
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Name must be between 2 and 100 characters'),
+  body('firstName')
+    .optional()
+    .isString()
+    .withMessage('First name must be a string')
+    .trim()
+    .isLength({ min: 1, max: 60 })
+    .withMessage('First name must be between 1 and 60 characters'),
+  body('lastName')
+    .optional()
+    .isString()
+    .withMessage('Last name must be a string')
+    .trim()
+    .isLength({ min: 1, max: 60 })
+    .withMessage('Last name must be between 1 and 60 characters'),
+  body('phone')
+    .optional()
+    .isString()
+    .withMessage('Phone must be a string')
+    .trim()
+    .isLength({ max: 30 })
+    .withMessage('Phone cannot exceed 30 characters'),
+  body('profileImage')
+    .optional()
+    .isString()
+    .withMessage('Profile image URL must be a string')
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('Profile image URL cannot exceed 500 characters')
+    .custom((value) => {
+      if (!value) return true;
+      if (!/^(https?:\/\/|\/)/i.test(value)) {
+        throw new Error(
+          'Profile image must be a valid http(s) URL or relative path'
+        );
+      }
+      return true;
+    }),
+  body('address')
+    .optional()
+    .custom((value) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new Error('Address must be an object');
+      }
+      for (const [key, maxLen] of Object.entries(ADDRESS_FIELD_LIMITS)) {
+        if (value[key] !== undefined) {
+          if (typeof value[key] !== 'string') {
+            throw new Error(`Address ${key} must be a string`);
+          }
+          if (value[key].trim().length > maxLen) {
+            throw new Error(
+              `Address ${key} cannot exceed ${maxLen} characters`
+            );
+          }
+        }
+      }
+      return true;
+    }),
+];
+
+const changePasswordValidator = [
+  body('currentPassword')
+    .isString()
+    .withMessage('Current password is required')
+    .notEmpty()
+    .withMessage('Current password is required'),
+  body('newPassword')
+    .isString()
+    .withMessage('New password is required')
+    .isLength({ min: 8, max: 128 })
+    .withMessage('New password must be between 8 and 128 characters'),
+  body('confirmPassword')
+    .isString()
+    .withMessage('Password confirmation is required')
+    .notEmpty()
+    .withMessage('Password confirmation is required')
+    .custom((value, { req }) => {
+      if (value !== req.body.newPassword) {
+        throw new Error('New password and confirmation do not match');
+      }
+      return true;
+    }),
+];
+
 module.exports = {
   loginValidator,
   createUserValidator,
   userIdParamValidator,
   updateRoleValidator,
   updateStatusValidator,
+  updateProfileValidator,
+  changePasswordValidator,
 };
