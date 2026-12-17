@@ -109,12 +109,13 @@ This document records verified test executions, build outputs, live environment 
 - `DashboardPage` (`/dashboard`): Added compact `Today's Attendance` and `Leave Balance & Requests` quick-status cards linking to `/attendance` and `/leaves`.
 
 ### 5. Verification Results (Phase 5)
-- **Backend Tests (`npm --prefix server test`):** `6/6` suites, `55/55` tests passed (`tests/phase2.test.js`, `tests/auth.service.test.js`, `tests/auth.integration.test.js`, `tests/department-employee.integration.test.js`, `tests/attendance.integration.test.js`, `tests/leave.integration.test.js` against isolated `workboard_test` database).
+- **Backend Tests (`npm --prefix server test`):** `7/7` suites, `58/58` tests passed (`tests/phase2.test.js`, `tests/auth.service.test.js`, `tests/auth.integration.test.js`, `tests/department-employee.integration.test.js`, `tests/attendance.integration.test.js`, `tests/leave.integration.test.js`, and `tests/seed.test.js` against isolated `workboard_test` database).
 - **Frontend Tests (`npm --prefix client test`):** `3/3` files, `13/13` tests passed (`auth.ui.test.jsx`, `workforce.ui.test.jsx`, `attendance-leave.ui.test.jsx`).
-- **Frontend Production Build (`npm --prefix client run build`):** Passed (`1679` modules built in `2.27s`).
+- **Frontend Production Build (`npm --prefix client run build`):** Passed (`1679` modules built cleanly).
 - **Live Vite-Proxied API Verification (`http://localhost:5175/api` -> `http://localhost:5000/api` -> Atlas `workboard`):** Verified `GET /api/health` (`connected`, `replicaSet: true`), live `check-in` (`201`) -> duplicate `check-in` (`409`) -> `check-out` (`200`), leave `apply` (`201`, `totalDays: 2`) -> self-approval block (`403`) -> overlap rejection (`409`) -> reviewer approval (`200`), and `19` Express log lines with `0` leaked credentials, hashes, or secrets. (Temporary smoke records were removed cleanly after verification.)
+- **Demo Account Role Reconciliation & Live 4-Role RBAC Verification (`workboard`):** Corrected drifted demo roles (`manager@workboard.io` -> `manager`, `employee@workboard.io` -> `employee`), hardened `server/utils/seed.js` to reconcile demo roles idempotently without overwriting existing records, and verified live login + `/api/auth/me` + Admin/HR/Manager/Employee RBAC boundaries across all four demo accounts.
 
 ### 6. Pending Manual Actions & Known Limitations
 - **Pending Manual Action — Code0 VS Code Activities #1, #2 & #3:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
-- **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/attendance` and `/leaves` across roles in Chrome. (Note: in the local `workboard` dev database, `manager@workboard.io` and `employee@workboard.io` currently carry role `hr` from earlier manual testing; reset roles in Admin User Accounts or rerun `npm --prefix server run seed` if needed for 4-role manual testing.)
+- **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/attendance` and `/leaves` across all four roles (`admin@workboard.io`, `hr@workboard.io`, `manager@workboard.io`, `employee@workboard.io`) in Chrome.
 - **Phase Scope Boundaries:** Projects, Tasks, Kanban, and Analytics remain scoped placeholders for Phases 6–8.

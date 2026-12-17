@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const env = require('../config/env');
 const { connectDB, disconnectDB } = require('../config/db');
-const { ROLES, EMPLOYMENT_STATUS } = require('../config/constants');
+const { ROLES, ROLE_LIST, EMPLOYMENT_STATUS } = require('../config/constants');
 const User = require('../models/User.model');
 const Department = require('../models/Department.model');
 const Employee = require('../models/Employee.model');
@@ -86,15 +86,25 @@ const DEMO_USERS = [
   },
 ];
 
-const seedDemoUsers = async () => {
+const seedDemoUsers = async ({ manageConnection = true } = {}) => {
   if (env.isProduction) {
     throw new Error('Demo seed script cannot be executed in production mode.');
+  }
+
+  for (const account of DEMO_USERS) {
+    if (!ROLE_LIST.includes(account.role)) {
+      throw new Error(
+        `Invalid configured demo role "${account.role}" for ${account.email}`
+      );
+    }
   }
 
   const demoPassword = process.env.SEED_DEMO_PASSWORD || 'WorkBoard@123';
   const passwordHash = await hashPassword(demoPassword);
 
-  await connectDB();
+  if (manageConnection) {
+    await connectDB();
+  }
   await Promise.all([User.syncIndexes(), Department.syncIndexes(), Employee.syncIndexes()]);
 
   // 1. Seed Departments
@@ -117,8 +127,9 @@ const seedDemoUsers = async () => {
   const employeeByCode = {};
 
   for (const account of DEMO_USERS) {
-    let user = await User.findOne({ email: account.email });
+    let user = await User.findOne({ email: account.email }).select('+tokenVersion');
     let userStatus = 'exists';
+    let userChanged = false;
 
     if (!user) {
       user = await User.create({
@@ -129,6 +140,12 @@ const seedDemoUsers = async () => {
         isActive: true,
       });
       userStatus = 'created';
+    } else if (user.role !== account.role) {
+      // Reconcile drifted demo role without resetting passwords or non-demo records
+      user.role = account.role;
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      userStatus = 'role_corrected';
+      userChanged = true;
     }
 
     let employee = await Employee.findOne({
@@ -155,6 +172,10 @@ const seedDemoUsers = async () => {
 
     if (!user.employee || String(user.employee) !== String(employee._id)) {
       user.employee = employee._id;
+      userChanged = true;
+    }
+
+    if (userChanged) {
       await user.save();
     }
 
@@ -193,7 +214,9 @@ const seedDemoUsers = async () => {
     accounts: summary,
   });
 
-  await disconnectDB();
+  if (manageConnection) {
+    await disconnectDB();
+  }
   return summary;
 };
 
