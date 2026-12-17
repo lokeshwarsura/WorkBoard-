@@ -84,3 +84,37 @@ This document records verified test executions, build outputs, live environment 
 - **Pending Manual Action — Code0 VS Code Activities #1 & #2:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
 - **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/employees`, `/departments`, and role restrictions in Chrome DevTools (`DevToolsActivePort` was unavailable for automated browser subagent).
 - **Phase Scope Boundaries:** Attendance, Leave Management, Projects, Tasks, Kanban, and Analytics remain scoped placeholders for Phases 5–8.
+
+---
+
+## Phase 5 — Attendance & Leave Management
+
+### 1. Previous Phase Verification
+- Verified clean `main` synchronized with `origin/main` at `652ed2b` (preserving `d132896`, `434536a`, `748b5c4`, `b1fbe38`, `d31aed6`, `fc0b78b`) prior to Phase 5 coding.
+- Verified Phase 1–4 backend (`41/41`), frontend (`9/9`), Vite production build (`1675` modules), live Atlas `GET /api/health` (`HTTP 200`, `replicaSet: true`), `.gitignore` protections, and dev-only seed safety.
+
+### 2. Models, Timezone Logic & Database Transactions
+- **Attendance Model (`server/models/Attendance.model.js`):** `employee` (ref `Employee`), `workDate` (`YYYY-MM-DD` string), `checkInAt`, `checkOutAt`, `workDurationMinutes`, `status` (`present`, `late`, `half_day`), `notes`, `timestamps`, with unique compound index `{ employee: 1, workDate: 1 }` and query indexes.
+- **Timezone & Cutoff Authority (`server/utils/timezone.js` & `attendance.service.js`):** Uses server clock with `COMPANY_TIMEZONE=Asia/Kolkata` and `ATTENDANCE_LATE_CUTOFF=09:30` (`present` at or before `09:30`, `late` after `09:30`), ignores any client-supplied `employee`, `workDate`, or `status`, prevents duplicate check-ins (`409 ALREADY_CHECKED_IN`), blocks check-outs without active check-ins (`400 NOT_CHECKED_IN`), and prevents duplicate check-outs (`409 ALREADY_CHECKED_OUT`).
+- **LeaveRequest Model (`server/models/LeaveRequest.model.js`):** `employee` (ref `Employee`), `leaveType` (`annual`, `sick`, `casual`, `unpaid`, `other`), `startDate`, `endDate`, `totalDays`, `reason`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `reviewedBy` (ref `Employee`), `reviewedAt`, `reviewComment`, `timestamps`, with date-order validation and query indexes.
+- **Transactional Quotas & Overlaps (`server/services/leave.service.js`):** Leave submissions, approvals/rejections, and cancellations run inside `runInTransaction` (`mongoose.startSession()` + `session.withTransaction(...)`), blocking overlapping `pending`/`approved` dates (`409 OVERLAPPING_LEAVE_REQUEST`) and tracking annual quotas (`annual: 18`, `sick: 10`, `casual: 8`, uncapped `unpaid`/`other`).
+
+### 3. APIs & Role-Based Permissions
+- **Attendance APIs (`/api/attendance`):** `POST /check-in`, `POST /check-out`, `GET /me/today`, `GET /me`, `GET /` (`Admin`/`HR` org-wide, `Manager` direct reports via `reportingManager`), `GET /:id` (owner, direct-report Manager, HR, or Admin).
+- **Leave APIs (`/api/leaves`):** `POST /`, `GET /balances`, `GET /my` (alias `/me`), `GET /` (`Admin`/`HR` org-wide, `Manager` direct reports), `GET /:id`, `PATCH /:id/approve`, `PATCH /:id/reject`, `PATCH /:id/cancel`. Self-approval/self-rejection is strictly blocked across all roles (`403 SELF_LEAVE_REVIEW_FORBIDDEN`).
+
+### 4. Frontend Screens Implemented
+- `AttendancePage` (`/attendance`, replacing Phase 5 placeholder): Today's Attendance hero card (check-in/out actions, company timezone & cutoff badge, duration readout), `My Attendance` and role-gated `Team / Organization Attendance` tabs, date/status/department/employee filters, pagination, loading/empty/error states.
+- `LeavesPage` (`/leaves`, replacing Phase 5 placeholder): Annual leave balance cards (`remaining / allocated`, `used`, `pending`), Apply Leave modal with calendar-day preview, `My Leaves` cancellation flow via `ConfirmModal`, and role-gated `Team / Organization Approvals` queue with Approve/Reject remark modal.
+- `DashboardPage` (`/dashboard`): Added compact `Today's Attendance` and `Leave Balance & Requests` quick-status cards linking to `/attendance` and `/leaves`.
+
+### 5. Verification Results (Phase 5)
+- **Backend Tests (`npm --prefix server test`):** `6/6` suites, `55/55` tests passed (`tests/phase2.test.js`, `tests/auth.service.test.js`, `tests/auth.integration.test.js`, `tests/department-employee.integration.test.js`, `tests/attendance.integration.test.js`, `tests/leave.integration.test.js` against isolated `workboard_test` database).
+- **Frontend Tests (`npm --prefix client test`):** `3/3` files, `13/13` tests passed (`auth.ui.test.jsx`, `workforce.ui.test.jsx`, `attendance-leave.ui.test.jsx`).
+- **Frontend Production Build (`npm --prefix client run build`):** Passed (`1679` modules built in `2.27s`).
+- **Live Vite-Proxied API Verification (`http://localhost:5175/api` -> `http://localhost:5000/api` -> Atlas `workboard`):** Verified `GET /api/health` (`connected`, `replicaSet: true`), live `check-in` (`201`) -> duplicate `check-in` (`409`) -> `check-out` (`200`), leave `apply` (`201`, `totalDays: 2`) -> self-approval block (`403`) -> overlap rejection (`409`) -> reviewer approval (`200`), and `19` Express log lines with `0` leaked credentials, hashes, or secrets. (Temporary smoke records were removed cleanly after verification.)
+
+### 6. Pending Manual Actions & Known Limitations
+- **Pending Manual Action — Code0 VS Code Activities #1, #2 & #3:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
+- **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/attendance` and `/leaves` across roles in Chrome. (Note: in the local `workboard` dev database, `manager@workboard.io` and `employee@workboard.io` currently carry role `hr` from earlier manual testing; reset roles in Admin User Accounts or rerun `npm --prefix server run seed` if needed for 4-role manual testing.)
+- **Phase Scope Boundaries:** Projects, Tasks, Kanban, and Analytics remain scoped placeholders for Phases 6–8.

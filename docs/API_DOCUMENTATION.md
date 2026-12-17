@@ -187,4 +187,42 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 
 ---
 
-_Additional endpoint groups (`/api/attendance`, `/api/leaves`, `/api/projects`, `/api/project-members`, `/api/tasks`, `/api/comments`, `/api/notifications`, `/api/dashboard`, `/api/analytics`) will be documented incrementally as Phases 5–8 are implemented and verified._
+## 5. Attendance Management (`/api/attendance`)
+
+### Timezone & Business Rules
+- **Server-Side Authority:** All timestamps (`checkInAt`, `checkOutAt`), canonical dates (`workDate` in `YYYY-MM-DD`), and late evaluations use the backend clock and `COMPANY_TIMEZONE` (`Asia/Kolkata`) + `ATTENDANCE_LATE_CUTOFF` (`09:30`). Client-supplied `employee`, `workDate`, or `status` fields are ignored.
+- **Uniqueness:** Enforced by compound unique index `{ employee: 1, workDate: 1 }`. Only active linked employees may record attendance.
+- **Permissions:** `Admin` and `HR` access organization-wide records; `Manager` accesses direct reports (`reportingManager === managerEmployee._id`); `Employee` accesses personal attendance only.
+
+### Endpoints
+
+- **`POST /api/attendance/check-in`** *(Auth + `X-CSRF-Token`)* — Optional body `{ "notes": "..." }`. Marks `present` (`<= 09:30` local company time) or `late` (`> 09:30`). Returns `201`, `409 ALREADY_CHECKED_IN`, or `403 EMPLOYEE_NOT_ACTIVE`.
+- **`POST /api/attendance/check-out`** *(Auth + `X-CSRF-Token`)* — Optional body `{ "notes": "..." }`. Closes today's open check-in and computes `workDurationMinutes`. Returns `200`, `400 NOT_CHECKED_IN`, or `409 ALREADY_CHECKED_OUT`.
+- **`GET /api/attendance/me/today`** *(Auth)* — Returns `{ workDate, timezone, lateCutoff, hasEmployeeProfile, attendance }` for the authenticated caller.
+- **`GET /api/attendance/me`** *(Auth)* — Paginated personal attendance history supporting `?startDate=YYYY-MM-DD`, `?endDate=YYYY-MM-DD`, `?status=present|late|half_day`, `?sortBy=`, `?sortOrder=`.
+- **`GET /api/attendance`** *(Admin, HR, Manager)* — Organization-wide (`Admin`/`HR`) or direct-report scoped (`Manager`) attendance history supporting `?department=`, `?employee=`, `?startDate=`, `?endDate=`, `?status=`, `?page=`, `?limit=`. Passing a non-report `?employee=` as `Manager` returns `403 FORBIDDEN`.
+- **`GET /api/attendance/:id`** *(Admin, HR, Self, Direct-Report Manager)* — Fetches a single record (`400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 ATTENDANCE_NOT_FOUND`).
+
+---
+
+## 6. Leave Management (`/api/leaves`)
+
+### Quota, Overlap & Approval Rules
+- **Leave Types:** `annual` (18 days/year), `sick` (10 days/year), `casual` (8 days/year), plus uncapped `unpaid` and `other`.
+- **Transactional Integrity:** Submissions (`POST /api/leaves`), approvals/rejections (`PATCH /:id/approve|reject`), and cancellations (`PATCH /:id/cancel`) execute inside MongoDB ACID transactions (`runInTransaction`), blocking overlapping `pending` or `approved` dates (`409 OVERLAPPING_LEAVE_REQUEST`) and capped-type quota exhaustion (`400 INSUFFICIENT_LEAVE_BALANCE`).
+- **Permissions:** Self-approval/self-rejection is strictly blocked (`403 SELF_LEAVE_REVIEW_FORBIDDEN`) across all roles. `Admin`/`HR` may review any other employee's pending request; `Manager` may review only direct reports (`reportingManager === managerEmployee._id`); `Employee` may cancel only their own `pending` requests.
+
+### Endpoints
+
+- **`POST /api/leaves`** *(Auth + `X-CSRF-Token`)* — Body `{ "leaveType", "startDate", "endDate", "reason" }`. Returns `201` with `{ leaveRequest, balances }`. Rejects invalid ranges (`400 INVALID_DATE_RANGE`), overlaps (`409`), and insufficient quota (`400`).
+- **`GET /api/leaves/balances`** *(Auth)* — Returns annual quota usage `{ year, employeeId, balances }` (`allocated`, `used`, `pending`, `remaining`, `availableAfterPending`, `isCapped`). Optional `?employeeId=&year=` enforces Admin/HR/self/direct-Manager authorization.
+- **`GET /api/leaves/my`** *(alias `/api/leaves/me`, Auth)* — Paginated personal leave requests supporting `?status=`, `?leaveType=`, `?startDate=`, `?endDate=`, `?page=`, `?limit=`.
+- **`GET /api/leaves`** *(Admin, HR, Manager)* — Organization-wide (`Admin`/`HR`) or direct-report (`Manager`) leave queue with `?status=`, `?leaveType=`, `?department=`, `?employee=`, `?startDate=`, `?endDate=`, `?page=`, `?limit=`.
+- **`GET /api/leaves/:id`** *(Admin, HR, Self, Direct-Report Manager)* — Fetches a single leave request.
+- **`PATCH /api/leaves/:id/approve`** *(Admin, HR, Manager + `X-CSRF-Token`)* — Approves a pending request with optional `{ "reviewComment": "..." }`.
+- **`PATCH /api/leaves/:id/reject`** *(Admin, HR, Manager + `X-CSRF-Token`)* — Rejects a pending request with optional `{ "reviewComment": "..." }`.
+- **`PATCH /api/leaves/:id/cancel`** *(Owner + `X-CSRF-Token`)* — Cancels the caller's own `pending` leave request and restores pending quota availability (`409 INVALID_LEAVE_STATUS_TRANSITION` if already reviewed).
+
+---
+
+_Additional endpoint groups (`/api/projects`, `/api/project-members`, `/api/tasks`, `/api/comments`, `/api/notifications`, `/api/dashboard`, `/api/analytics`) will be documented incrementally as Phases 6–8 are implemented and verified._

@@ -11,6 +11,8 @@ import EmployeesPage from './pages/EmployeesPage';
 import EmployeeDetailPage from './pages/EmployeeDetailPage';
 import DepartmentsPage from './pages/DepartmentsPage';
 import DepartmentDetailPage from './pages/DepartmentDetailPage';
+import AttendancePage from './pages/AttendancePage';
+import LeavesPage from './pages/LeavesPage';
 import ProfilePage from './pages/ProfilePage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage';
@@ -69,26 +71,8 @@ export default function App() {
               <Route path="/employees/:id" element={<EmployeeDetailPage />} />
               <Route path="/departments" element={<DepartmentsPage />} />
               <Route path="/departments/:id" element={<DepartmentDetailPage />} />
-              <Route
-                path="/attendance"
-                element={
-                  <ModulePlaceholderPage
-                    title="Attendance"
-                    phase="Phase 5"
-                    description="Company-timezone check-in/out (Asia/Kolkata) and attendance logs."
-                  />
-                }
-              />
-              <Route
-                path="/leaves"
-                element={
-                  <ModulePlaceholderPage
-                    title="Leave Management"
-                    phase="Phase 5"
-                    description="Leave applications, overlap prevention, and HR/Manager approvals."
-                  />
-                }
-              />
+              <Route path="/attendance" element={<AttendancePage />} />
+              <Route path="/leaves" element={<LeavesPage />} />
               <Route
                 path="/projects/my"
                 element={

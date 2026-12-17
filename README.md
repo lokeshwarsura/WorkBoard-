@@ -19,9 +19,11 @@ WorkBoard is an integrated enterprise MERN stack platform combining **WorkEase**
   - Complete Employee Directory (`/employees`), Profile Details (`/employees/:id`, `/profile`), Add/Edit modal, status syncing (`active`/`inactive`/`terminated` revoking linked `User` sessions), and safe deletion blocking heads/managers with direct reports.
   - Department Directory (`/departments`), Details (`/departments/:id`), case-insensitive unique department names, aggregated active/total employee headcounts, and safe deletion/deactivation protection when employees are assigned.
   - Role-scoped field projection (`Admin`/`HR`/self/direct-report Manager see full contact & address fields; peer Employee directory hides personal phone & address).
-- **Planned Unified Workforce + Project Workflows (Phases 5–8):**
-  - Availability-aware task assignment surfacing attendance, leave conflicts, and active task overload warnings.
-  - Company timezone (`Asia/Kolkata`, `09:30` cutoff) attendance tracking, reporting-line leave approvals, project memberships, Kanban board, and unified Recharts analytics.
+- **Attendance & Leave Management (Phase 5):**
+  - **Server-Derived Timezone Attendance (`/attendance`):** One attendance record per employee per `workDate` (`{ employee, workDate }` unique index) calculated strictly on the backend in `COMPANY_TIMEZONE` (`Asia/Kolkata`) with `ATTENDANCE_LATE_CUTOFF` (`09:30` -> `present` at or before `09:30`, `late` after `09:30`), transactional check-in/check-out guards, work-duration computation (`workDurationMinutes`), and role-scoped history (`Admin`/`HR` org-wide, `Manager` direct reports, `Employee` self).
+  - **Transactional Leave Management (`/leaves`):** Supports `annual` (18d), `sick` (10d), `casual` (8d), and uncapped `unpaid`/`other` requests with calendar-day computation, year-to-date balance tracking (`allocated`, `used`, `pending`, `remaining`), overlapping pending/approved date protection inside MongoDB ACID transactions, reporting-line approval rules (`Admin`/`HR` org-wide excluding self, `Manager` direct reports only, blocking self-approvals), and owner-only cancellation of pending requests.
+- **Planned Unified Project & Analytics Workflows (Phases 6–8):**
+  - Projects, team memberships, task workflows, Kanban board, availability-aware task assignment, and unified Recharts analytics.
 
 ---
 
@@ -142,7 +144,7 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - [x] **Phase 2:** Project Setup & Backend/Frontend Foundation
 - [x] **Phase 3:** Authentication & Role-Based Authorization
 - [x] **Phase 4:** Employee & Department Management
-- [ ] **Phase 5:** Attendance & Leave Management
+- [x] **Phase 5:** Attendance & Leave Management
 - [ ] **Phase 6:** Project & Team Management
 - [ ] **Phase 7:** Task Management, Kanban & Unified Availability
 - [ ] **Phase 8:** Unified Dashboard & Analytics
@@ -154,10 +156,11 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 
 ## Code0 AI-Assisted Development & Known Limitations
 
-- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
-- **Known Current Limitations (Phase 4 Scope):**
-  - Attendance, Leave Management, Projects, Tasks, Kanban, and Analytics routes render scoped Phase 5–8 placeholders until their respective phases are built.
+- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3, Phase 4, and Phase 5 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
+- **Known Current Limitations (Phase 5 Scope):**
+  - Projects, Tasks, Kanban, and Analytics routes render scoped Phase 6–8 placeholders until their respective phases are built.
   - Password reset / forgot-password email delivery is deferred outside the MVP scope.
+  - Default annual leave quotas (`annual: 18`, `sick: 10`, `casual: 8`) are configured globally via `DEFAULT_LEAVE_QUOTAS` without custom per-employee accrual schedules.
   - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.
 
 ---

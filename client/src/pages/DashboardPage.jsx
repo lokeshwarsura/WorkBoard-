@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  CalendarDays,
   CheckCircle2,
   Clock,
   LockKeyhole,
@@ -12,6 +14,13 @@ import {
   ROLE_BADGE_VARIANTS,
   ROLE_LABELS,
 } from '../utils/navigationConfig';
+import { getMyTodayAttendanceRequest } from '../services/attendanceService';
+import { getLeaveBalancesRequest } from '../services/leaveService';
+import {
+  ATTENDANCE_STATUS_LABELS,
+  ATTENDANCE_STATUS_VARIANTS,
+  formatTimeInZone,
+} from '../utils/workforceFormatters';
 
 const ROLE_CAPABILITIES = {
   admin: [
@@ -40,6 +49,30 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const capabilities = ROLE_CAPABILITIES[user?.role] || [];
   const canManageUsers = ['admin', 'hr'].includes(user?.role);
+
+  const [todayAttendance, setTodayAttendance] = useState(null);
+  const [annualBalance, setAnnualBalance] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getMyTodayAttendanceRequest()
+      .then((data) => {
+        if (active) setTodayAttendance(data || null);
+      })
+      .catch(() => {});
+
+    getLeaveBalancesRequest()
+      .then((data) => {
+        if (!active || !Array.isArray(data?.balances)) return;
+        const annual = data.balances.find((b) => b.leaveType === 'annual');
+        if (annual) setAnnualBalance(annual);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -117,6 +150,93 @@ export default function DashboardPage() {
           <p className="mt-1 text-xs text-slate-500">
             Company timezone: Asia/Kolkata
           </p>
+        </div>
+      </section>
+
+      <section className="grid gap-4 md:grid-cols-2">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div>
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>Today&apos;s Attendance</span>
+              <Clock className="h-4 w-4 text-indigo-600" />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {todayAttendance?.attendance ? (
+                <>
+                  <StatusBadge
+                    variant={
+                      ATTENDANCE_STATUS_VARIANTS[
+                        todayAttendance.attendance.status
+                      ] || 'neutral'
+                    }
+                  >
+                    {ATTENDANCE_STATUS_LABELS[
+                      todayAttendance.attendance.status
+                    ] || todayAttendance.attendance.status}
+                  </StatusBadge>
+                  <span className="text-sm font-semibold text-slate-900">
+                    In:{' '}
+                    {formatTimeInZone(
+                      todayAttendance.attendance.checkInAt,
+                      todayAttendance.timezone
+                    )}
+                    {todayAttendance.attendance.checkOutAt
+                      ? ` · Out: ${formatTimeInZone(
+                          todayAttendance.attendance.checkOutAt,
+                          todayAttendance.timezone
+                        )}`
+                      : ' · Active Shift'}
+                  </span>
+                </>
+              ) : (
+                <span className="text-sm font-semibold text-slate-800">
+                  {todayAttendance?.hasEmployeeProfile === false
+                    ? 'Employee profile unlinked'
+                    : 'Not checked in yet today'}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="mt-4">
+            <Link
+              to="/attendance"
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              Open Attendance Portal →
+            </Link>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div>
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>Leave Balance &amp; Requests</span>
+              <CalendarDays className="h-4 w-4 text-indigo-600" />
+            </div>
+            <div className="mt-3">
+              {annualBalance ? (
+                <p className="text-sm font-semibold text-slate-900">
+                  Annual Leave: {annualBalance.remaining} /{' '}
+                  {annualBalance.allocated} days remaining
+                  {annualBalance.pending > 0
+                    ? ` (${annualBalance.pending}d pending)`
+                    : ''}
+                </p>
+              ) : (
+                <p className="text-sm font-semibold text-slate-800">
+                  Manage annual, sick &amp; casual leave requests
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="mt-4">
+            <Link
+              to="/leaves"
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              Open Leave Management →
+            </Link>
+          </div>
         </div>
       </section>
 

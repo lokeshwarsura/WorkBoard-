@@ -41,6 +41,14 @@ const LEAVE_STATUS = Object.freeze({
   CANCELLED: 'cancelled',
 });
 
+const DEFAULT_LEAVE_QUOTAS = Object.freeze({
+  annual: 18,
+  sick: 10,
+  casual: 8,
+});
+
+const LEAVE_QUOTA_TYPES = Object.freeze(Object.keys(DEFAULT_LEAVE_QUOTAS));
+
 const PROJECT_STATUS = Object.freeze({
   PLANNING: 'planning',
   ACTIVE: 'active',
@@ -87,6 +95,8 @@ module.exports = {
   ATTENDANCE_STATUS,
   LEAVE_TYPES,
   LEAVE_STATUS,
+  DEFAULT_LEAVE_QUOTAS,
+  LEAVE_QUOTA_TYPES,
   PROJECT_STATUS,
   PROJECT_PRIORITIES,
   PROJECT_MEMBER_ROLES,
