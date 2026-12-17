@@ -250,6 +250,8 @@ const bootstrapProductionAccounts = async ({
               role: spec.role,
               employee: employeeId,
               isActive: true,
+              isProtected: spec.role === ROLES.ADMIN,
+              mustChangePassword: false,
             },
           ],
           { session }

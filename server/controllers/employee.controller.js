@@ -11,6 +11,7 @@ const listEmployees = asyncHandler(async (req, res) => {
     department: req.query.department,
     employmentStatus: req.query.employmentStatus,
     employmentType: req.query.employmentType,
+    role: req.query.role,
     scope: req.query.scope,
     sortBy: req.query.sortBy,
     sortOrder: req.query.sortOrder,

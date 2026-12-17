@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Shield, UserPlus, X } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import {
   createEmployeeRequest,
+  getMyEmployeeProfileRequest,
   listEmployeesRequest,
   updateEmployeeRequest,
 } from '../../services/employeeService';
 import { listDepartmentsRequest } from '../../services/departmentService';
+import { ROLE_LABELS, ROLES } from '../../utils/navigationConfig';
 import {
   EMPLOYMENT_TYPE_LABELS,
   toDateInputValue,
@@ -17,6 +20,7 @@ const EMPTY_FORM = {
   lastName: '',
   email: '',
   password: '',
+  role: ROLES.EMPLOYEE,
   phone: '',
   department: '',
   designation: '',
@@ -27,6 +31,13 @@ const EMPTY_FORM = {
   country: '',
 };
 
+const ROLE_OPTIONS = [
+  ROLES.EMPLOYEE,
+  ROLES.MANAGER,
+  ROLES.HR,
+  ROLES.ADMIN,
+];
+
 export default function EmployeeFormModal({
   isOpen,
   mode = 'create',
@@ -34,7 +45,10 @@ export default function EmployeeFormModal({
   onClose,
   onSaved,
 }) {
+  const { user } = useAuth();
   const isEdit = mode === 'edit' && Boolean(initialEmployee);
+  const isAdmin = user?.role === ROLES.ADMIN;
+  const isManager = user?.role === ROLES.MANAGER;
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [departments, setDepartments] = useState([]);
@@ -54,6 +68,7 @@ export default function EmployeeFormModal({
         lastName: initialEmployee.lastName || '',
         email: initialEmployee.email || '',
         password: '',
+        role: initialEmployee.user?.role || ROLES.EMPLOYEE,
         phone: initialEmployee.phone || '',
         department: initialEmployee.department?.id || '',
         designation: initialEmployee.designation || '',
@@ -64,27 +79,56 @@ export default function EmployeeFormModal({
         country: initialEmployee.address?.country || '',
       });
     } else {
-      setForm(EMPTY_FORM);
+      setForm({
+        ...EMPTY_FORM,
+        reportingManager:
+          isManager && user?.employee ? String(user.employee) : '',
+      });
     }
 
     const loadDropdownOptions = async () => {
       setLoadingOptions(true);
       try {
-        const [deptRes, empRes] = await Promise.all([
+        const [deptRes, empRes, myProfile] = await Promise.all([
           listDepartmentsRequest({ limit: 100, isActive: true }),
           listEmployeesRequest({ limit: 100, employmentStatus: 'active' }),
+          isManager && !isEdit
+            ? getMyEmployeeProfileRequest().catch(() => null)
+            : Promise.resolve(null),
         ]);
         const activeDepts = deptRes.data || [];
+        const activeEmps = empRes.data || [];
+        const managerProfile =
+          myProfile ||
+          activeEmps.find((emp) => String(emp.id) === String(user?.employee));
+        const mergedManagers =
+          isManager &&
+          managerProfile &&
+          !activeEmps.some(
+            (emp) => String(emp.id) === String(managerProfile.id)
+          )
+            ? [managerProfile, ...activeEmps]
+            : activeEmps;
         setDepartments(activeDepts);
         setManagers(
-          (empRes.data || []).filter(
+          mergedManagers.filter(
             (emp) => !isEdit || emp.id !== initialEmployee?.id
           )
         );
-        if (!isEdit && activeDepts.length > 0) {
-          setForm((prev) =>
-            prev.department ? prev : { ...prev, department: activeDepts[0].id }
-          );
+        if (!isEdit) {
+          const managerDeptId = managerProfile?.department?.id || '';
+          if (isManager && managerProfile) {
+            setForm((prev) => ({
+              ...prev,
+              department: managerDeptId || prev.department,
+              reportingManager: String(managerProfile.id),
+              role: ROLES.EMPLOYEE,
+            }));
+          } else if (activeDepts.length > 0) {
+            setForm((prev) =>
+              prev.department ? prev : { ...prev, department: activeDepts[0].id }
+            );
+          }
         }
       } catch (err) {
         setError(err.message || 'Failed to load department or manager options');
@@ -94,7 +138,7 @@ export default function EmployeeFormModal({
     };
 
     loadDropdownOptions();
-  }, [isOpen, isEdit, initialEmployee]);
+  }, [isOpen, isEdit, initialEmployee, isManager, user?.employee]);
 
   if (!isOpen) return null;
 
@@ -110,7 +154,6 @@ export default function EmployeeFormModal({
 
     try {
       const payload = {
-        employeeId: form.employeeId.trim().toUpperCase(),
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         email: form.email.trim(),
@@ -126,8 +169,14 @@ export default function EmployeeFormModal({
         },
       };
 
+      const normalizedEmployeeId = form.employeeId.trim().toUpperCase();
+      if (normalizedEmployeeId) {
+        payload.employeeId = normalizedEmployeeId;
+      }
+
       if (!isEdit) {
         payload.password = form.password;
+        payload.role = isAdmin ? form.role : ROLES.EMPLOYEE;
       }
 
       const saved = isEdit
@@ -175,8 +224,11 @@ export default function EmployeeFormModal({
           <div className="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
             <Shield className="h-4 w-4 shrink-0 text-brand-600" />
             <span>
-              Creates the Employee profile and linked User account atomically
-              with the default <strong>Employee</strong> role.
+              {isManager
+                ? 'Creates an Employee profile and login account assigned directly to your team.'
+                : isAdmin
+                ? 'Creates the Employee profile and linked User account atomically.'
+                : 'Creates the Employee profile and linked User account atomically with the Employee role.'}
             </span>
           </div>
         )}
@@ -197,15 +249,15 @@ export default function EmployeeFormModal({
                 htmlFor="emp-id"
                 className="block text-xs font-medium text-slate-700"
               >
-                Employee ID *
+                {isEdit ? 'Employee ID *' : 'Employee ID (optional)'}
               </label>
               <input
                 id="emp-id"
                 type="text"
-                required
+                required={isEdit}
                 value={form.employeeId}
                 onChange={handleChange('employeeId')}
-                placeholder="WB-010"
+                placeholder="Auto-generated if blank (e.g. WB-010)"
                 className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase focus:border-brand-600 focus:outline-none"
               />
             </div>
@@ -299,24 +351,48 @@ export default function EmployeeFormModal({
             </div>
 
             {!isEdit && (
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="emp-password"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Initial Login Password * (min 8 characters)
-                </label>
-                <input
-                  id="emp-password"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={form.password}
-                  onChange={handleChange('password')}
-                  placeholder="Temporary onboarding password"
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
-                />
-              </div>
+              <>
+                <div>
+                  <label
+                    htmlFor="emp-role"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Account Role *
+                  </label>
+                  <select
+                    id="emp-role"
+                    disabled={!isAdmin}
+                    value={isAdmin ? form.role : ROLES.EMPLOYEE}
+                    onChange={handleChange('role')}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none disabled:bg-slate-50"
+                  >
+                    {ROLE_OPTIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABELS[r]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="emp-password"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Temporary Password * (min 8 characters)
+                  </label>
+                  <input
+                    id="emp-password"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={form.password}
+                    onChange={handleChange('password')}
+                    placeholder="Temporary onboarding password"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
+                  />
+                </div>
+              </>
             )}
 
             <div>
@@ -329,10 +405,10 @@ export default function EmployeeFormModal({
               <select
                 id="emp-department"
                 required
-                disabled={loadingOptions}
+                disabled={loadingOptions || (isManager && !isEdit)}
                 value={form.department}
                 onChange={handleChange('department')}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none disabled:bg-slate-50"
               >
                 <option value="">Select department</option>
                 {departments.map((dept) => (
@@ -391,10 +467,10 @@ export default function EmployeeFormModal({
               </label>
               <select
                 id="emp-manager"
-                disabled={loadingOptions}
+                disabled={loadingOptions || (isManager && !isEdit)}
                 value={form.reportingManager}
                 onChange={handleChange('reportingManager')}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none disabled:bg-slate-50"
               >
                 <option value="">No reporting manager</option>
                 {managers.map((mgr) => (
@@ -451,10 +527,12 @@ export default function EmployeeFormModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || loadingOptions}
               className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700 disabled:opacity-60"
             >
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {(submitting || loadingOptions) && (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              )}
               {isEdit ? 'Save Changes' : 'Create Employee'}
             </button>
           </div>

@@ -14,6 +14,7 @@ const { runInTransaction } = require('../utils/transaction.utils');
 const { hashPassword, normalizeEmail } = require('./auth.service');
 const {
   ROLES,
+  ROLE_LIST,
   EMPLOYMENT_STATUS,
   EMPLOYMENT_TYPES,
   DEFAULT_WORKLOAD_LIMIT,
@@ -28,6 +29,37 @@ const ALLOWED_SORT_FIELDS = new Set([
 ]);
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const generateNextEmployeeId = async (session = null) => {
+  let query = Employee.find({ employeeId: /^WB-\d+$/i }).select('employeeId');
+  if (session) query = query.session(session);
+  const existing = await query;
+
+  let maxNum = 0;
+  for (const row of existing) {
+    const match = /^WB-(\d+)$/i.exec(row.employeeId || '');
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) {
+        maxNum = n;
+      }
+    }
+  }
+
+  let candidateNum = maxNum + 1;
+  while (candidateNum < maxNum + 1000) {
+    const candidate = `WB-${String(candidateNum).padStart(3, '0')}`;
+    let dupQuery = Employee.exists({ employeeId: candidate });
+    if (session) dupQuery = dupQuery.session(session);
+    const taken = await dupQuery;
+    if (!taken) {
+      return candidate;
+    }
+    candidateNum += 1;
+  }
+
+  return `WB-${Date.now().toString().slice(-6)}`;
+};
 
 const formatDepartmentRef = (dept) => {
   if (!dept) return null;
@@ -113,6 +145,8 @@ const projectEmployeeForActor = (employeeDoc, actor) => {
             id: emp.user._id.toString(),
             role: emp.user.role,
             isActive: emp.user.isActive,
+            mustChangePassword: Boolean(emp.user.mustChangePassword),
+            isProtected: Boolean(emp.user.isProtected),
           }
         : userIdStr,
       phone: emp.phone || '',
@@ -233,6 +267,7 @@ const listEmployees = async ({
   department = '',
   employmentStatus = '',
   employmentType = '',
+  role = '',
   scope = 'all',
   sortBy = 'joiningDate',
   sortOrder = 'desc',
@@ -259,6 +294,13 @@ const listEmployees = async ({
     EMPLOYMENT_TYPES.includes(String(employmentType).trim().toLowerCase())
   ) {
     filter.employmentType = String(employmentType).trim().toLowerCase();
+  }
+
+  if (role && ROLE_LIST.includes(String(role).trim().toLowerCase())) {
+    const matchingUsers = await User.find({
+      role: String(role).trim().toLowerCase(),
+    }).select('_id');
+    filter.user = { $in: matchingUsers.map((u) => u._id) };
   }
 
   if (!isPrivileged) {
@@ -316,7 +358,7 @@ const listEmployees = async ({
     Employee.find(filter)
       .populate('department', 'name code isActive')
       .populate('reportingManager', 'employeeId firstName lastName designation')
-      .populate('user', 'role isActive')
+      .populate('user', 'role isActive mustChangePassword isProtected')
       .sort(sortSpec)
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
@@ -345,7 +387,7 @@ const getEmployeeById = async ({ actor, employeeId }) => {
   const employee = await Employee.findById(employeeId)
     .populate('department', 'name code isActive')
     .populate('reportingManager', 'employeeId firstName lastName designation')
-    .populate('user', 'role isActive');
+    .populate('user', 'role isActive mustChangePassword isProtected');
 
   if (!employee) {
     throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
@@ -379,11 +421,11 @@ const getMyEmployeeProfile = async ({ actor }) => {
     ? await Employee.findById(actor.employee)
         .populate('department', 'name code isActive')
         .populate('reportingManager', 'employeeId firstName lastName designation')
-        .populate('user', 'role isActive')
+        .populate('user', 'role isActive mustChangePassword isProtected')
     : await Employee.findOne({ user: actor.id })
         .populate('department', 'name code isActive')
         .populate('reportingManager', 'employeeId firstName lastName designation')
-        .populate('user', 'role isActive');
+        .populate('user', 'role isActive mustChangePassword isProtected');
 
   if (!employee) {
     throw new AppError(
@@ -401,38 +443,117 @@ const getMyEmployeeProfile = async ({ actor }) => {
  * inside a MongoDB replica-set ACID transaction so partial records cannot persist.
  */
 const createEmployee = async ({ actor, payload }) => {
-  if (!actor || ![ROLES.ADMIN, ROLES.HR].includes(actor.role)) {
+  if (
+    !actor ||
+    ![ROLES.ADMIN, ROLES.HR, ROLES.MANAGER].includes(actor.role)
+  ) {
     throw new AppError(
-      'Only Admin or HR users can create employee records',
+      'Only Admin, HR, or authorized Managers can create employee records',
       403,
       'FORBIDDEN'
     );
   }
 
-  // Enforce default Employee role and block any privilege escalation attempt
+  let assignedRole = ROLES.EMPLOYEE;
   if (
     payload.role !== undefined &&
     payload.role !== null &&
-    payload.role !== '' &&
-    String(payload.role).trim().toLowerCase() !== ROLES.EMPLOYEE
+    payload.role !== ''
   ) {
-    throw new AppError(
-      'New employee accounts receive the employee role by default; elevated roles cannot be assigned during employee creation',
-      403,
-      'PRIVILEGE_ESCALATION'
-    );
+    const normalizedRole = String(payload.role).trim().toLowerCase();
+    if (!ROLE_LIST.includes(normalizedRole)) {
+      throw new AppError('Invalid role specified', 400, 'INVALID_ROLE');
+    }
+    if (actor.role !== ROLES.ADMIN && normalizedRole !== ROLES.EMPLOYEE) {
+      throw new AppError(
+        'Only Administrators can assign elevated roles; new accounts default to Employee',
+        403,
+        'PRIVILEGE_ESCALATION'
+      );
+    }
+    assignedRole = normalizedRole;
   }
 
-  const normalizedEmpId = String(payload.employeeId || '').trim().toUpperCase();
   const normalizedEmail = normalizeEmail(payload.email);
   const firstName = String(payload.firstName || '').trim();
   const lastName = String(payload.lastName || '').trim();
   const fullName = `${firstName} ${lastName}`.trim();
-  const initialStatus = payload.employmentStatus || EMPLOYMENT_STATUS.ACTIVE;
+
+  if (!firstName || !lastName) {
+    throw new AppError(
+      'First name and last name are required',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  let initialStatus = EMPLOYMENT_STATUS.ACTIVE;
+  if (payload.employmentStatus !== undefined && payload.employmentStatus !== '') {
+    initialStatus = payload.employmentStatus;
+  } else if (typeof payload.isActive === 'boolean') {
+    initialStatus = payload.isActive
+      ? EMPLOYMENT_STATUS.ACTIVE
+      : EMPLOYMENT_STATUS.INACTIVE;
+  }
+
+  const isUserActive =
+    typeof payload.isActive === 'boolean'
+      ? payload.isActive
+      : initialStatus === EMPLOYMENT_STATUS.ACTIVE;
+  const mustChangePassword = true;
 
   const passwordHash = await hashPassword(payload.password);
 
   const createdEmployeeId = await runInTransaction(async (session) => {
+    let targetDepartment = payload.department;
+    let targetManager = payload.reportingManager || null;
+
+    if (actor.role === ROLES.MANAGER) {
+      let mgrQuery = actor.employee
+        ? Employee.findById(actor.employee)
+        : Employee.findOne({ user: actor.id });
+      mgrQuery = mgrQuery.session(session);
+      const actorEmp = await mgrQuery;
+
+      if (!actorEmp || actorEmp.employmentStatus !== EMPLOYMENT_STATUS.ACTIVE) {
+        throw new AppError(
+          'An active linked manager profile is required to add team members',
+          403,
+          'EMPLOYEE_PROFILE_REQUIRED'
+        );
+      }
+
+      if (
+        targetDepartment &&
+        String(targetDepartment) !== String(actorEmp.department)
+      ) {
+        throw new AppError(
+          'Managers can only create employees within their own department',
+          403,
+          'FORBIDDEN'
+        );
+      }
+      targetDepartment = actorEmp.department.toString();
+
+      if (
+        targetManager &&
+        String(targetManager) !== String(actorEmp._id)
+      ) {
+        throw new AppError(
+          'Managers can only assign themselves as the reporting manager for new team members',
+          403,
+          'FORBIDDEN'
+        );
+      }
+      targetManager = actorEmp._id.toString();
+    } else if (!targetDepartment) {
+      throw new AppError('Department is required', 400, 'VALIDATION_ERROR');
+    }
+
+    const normalizedEmpId = payload.employeeId
+      ? String(payload.employeeId).trim().toUpperCase()
+      : await generateNextEmployeeId(session);
+
     const [dupEmpId, dupEmpEmail, dupUserEmail] = await Promise.all([
       Employee.findOne({ employeeId: normalizedEmpId }).session(session),
       Employee.findOne({ email: normalizedEmail }).session(session),
@@ -454,9 +575,9 @@ const createEmployee = async ({ actor, payload }) => {
       );
     }
 
-    await validateDepartmentRef(payload.department, session);
+    await validateDepartmentRef(targetDepartment, session);
     const validatedManagerId = await validateReportingManagerRef(
-      payload.reportingManager,
+      targetManager,
       null,
       session
     );
@@ -471,9 +592,10 @@ const createEmployee = async ({ actor, payload }) => {
           name: fullName,
           email: normalizedEmail,
           passwordHash,
-          role: ROLES.EMPLOYEE,
+          role: assignedRole,
           employee: employeeDocId,
-          isActive: initialStatus === EMPLOYMENT_STATUS.ACTIVE,
+          isActive: isUserActive,
+          mustChangePassword,
         },
       ],
       { session }
@@ -492,10 +614,10 @@ const createEmployee = async ({ actor, payload }) => {
           profileImage: payload.profileImage
             ? String(payload.profileImage).trim()
             : '',
-          department: payload.department,
+          department: targetDepartment,
           designation: String(payload.designation || '').trim(),
           employmentType: payload.employmentType || 'full_time',
-          joiningDate: payload.joiningDate,
+          joiningDate: payload.joiningDate || new Date(),
           reportingManager: validatedManagerId,
           employmentStatus: initialStatus,
           workloadLimit:
@@ -542,6 +664,21 @@ const updateEmployee = async ({ actor, employeeId, payload }) => {
     const employee = await Employee.findById(employeeId).session(session);
     if (!employee) {
       throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
+    }
+
+    const linkedUserForUpdate = await User.findById(employee.user)
+      .select('role isProtected name email')
+      .session(session);
+
+    if (
+      actor.role !== ROLES.ADMIN &&
+      (linkedUserForUpdate?.role === ROLES.ADMIN || linkedUserForUpdate?.isProtected)
+    ) {
+      throw new AppError(
+        'HR cannot modify a protected administrator account',
+        403,
+        'PROTECTED_ADMIN_ACCOUNT'
+      );
     }
 
     if (payload.employeeId !== undefined) {
@@ -692,6 +829,37 @@ const updateEmployeeStatus = async ({
       );
     }
 
+    if (
+      linkedUser &&
+      linkedUser.isProtected &&
+      employmentStatus !== EMPLOYMENT_STATUS.ACTIVE
+    ) {
+      throw new AppError(
+        'Protected administrator accounts cannot be deactivated',
+        403,
+        'PROTECTED_ADMIN_ACCOUNT'
+      );
+    }
+
+    if (
+      linkedUser &&
+      linkedUser.role === ROLES.ADMIN &&
+      employmentStatus !== EMPLOYMENT_STATUS.ACTIVE
+    ) {
+      const otherActiveAdmins = await User.countDocuments({
+        _id: { $ne: linkedUser._id },
+        role: ROLES.ADMIN,
+        isActive: true,
+      }).session(session);
+      if (otherActiveAdmins === 0) {
+        throw new AppError(
+          'Cannot deactivate the last active administrator account',
+          409,
+          'PROTECTED_ADMIN_ACCOUNT'
+        );
+      }
+    }
+
     employee.employmentStatus = employmentStatus;
     await employee.save({ session });
 
@@ -734,11 +902,23 @@ const deleteEmployee = async ({ actor, employeeId }) => {
       throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
     }
 
+    const linkedUserForDelete = await User.findById(employee.user)
+      .select('role isProtected')
+      .session(session);
+
     if (String(employee.user) === String(actor.id)) {
       throw new AppError(
         'Admin cannot delete their own employee profile',
         400,
         'CANNOT_DELETE_SELF'
+      );
+    }
+
+    if (linkedUserForDelete?.role === ROLES.ADMIN || linkedUserForDelete?.isProtected) {
+      throw new AppError(
+        'Protected administrator accounts cannot be deleted',
+        403,
+        'PROTECTED_ADMIN_ACCOUNT'
       );
     }
 

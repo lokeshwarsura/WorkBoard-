@@ -1,5 +1,9 @@
 const { body, param } = require('express-validator');
-const { EMPLOYMENT_STATUS, EMPLOYMENT_TYPES } = require('../config/constants');
+const {
+  EMPLOYMENT_STATUS,
+  EMPLOYMENT_TYPES,
+  ROLE_LIST,
+} = require('../config/constants');
 
 const EMPLOYMENT_STATUS_LIST = Object.values(EMPLOYMENT_STATUS);
 const ADDRESS_FIELD_LIMITS = {
@@ -46,10 +50,9 @@ const employeeIdParamValidator = [
 
 const createEmployeeValidator = [
   body('employeeId')
+    .optional({ values: 'falsy' })
     .trim()
     .toUpperCase()
-    .notEmpty()
-    .withMessage('Employee ID is required')
     .matches(/^[A-Z0-9_-]{3,20}$/)
     .withMessage('Employee ID must be 3–20 characters (A-Z, 0-9, _ or -)'),
   body('firstName')
@@ -75,9 +78,19 @@ const createEmployeeValidator = [
     .withMessage('Initial password is required')
     .isLength({ min: 8, max: 128 })
     .withMessage('Password must be between 8 and 128 characters'),
+  body('role')
+    .optional({ values: 'falsy' })
+    .isString()
+    .trim()
+    .toLowerCase()
+    .isIn(ROLE_LIST)
+    .withMessage(`Role must be one of: ${ROLE_LIST.join(', ')}`),
+  body('isActive')
+    .optional()
+    .isBoolean({ strict: true })
+    .withMessage('isActive must be a boolean'),
   body('department')
-    .notEmpty()
-    .withMessage('Department is required')
+    .optional({ values: 'falsy' })
     .isMongoId()
     .withMessage('Invalid department ID'),
   body('designation')
@@ -99,8 +112,7 @@ const createEmployeeValidator = [
       `Employment status must be one of: ${EMPLOYMENT_STATUS_LIST.join(', ')}`
     ),
   body('joiningDate')
-    .notEmpty()
-    .withMessage('Joining date is required')
+    .optional({ values: 'falsy' })
     .isISO8601()
     .withMessage('Joining date must be a valid ISO date'),
   body('reportingManager')

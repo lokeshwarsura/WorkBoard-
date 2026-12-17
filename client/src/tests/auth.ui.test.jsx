@@ -11,6 +11,9 @@ vi.mock('../services/authService', () => ({
   createUserRequest: vi.fn(),
   updateUserRoleRequest: vi.fn(),
   updateUserStatusRequest: vi.fn(),
+  getAccountSettingsRequest: vi.fn(),
+  updateProfileSettingsRequest: vi.fn(),
+  changePasswordRequest: vi.fn(),
 }));
 
 const renderAt = (path) => {
@@ -152,5 +155,63 @@ describe('Phase 3 Frontend Auth, Protected Routes & Role Navigation', () => {
     expect(screen.queryByText('All Projects')).not.toBeInTheDocument();
     expect(screen.queryByText('Reports')).not.toBeInTheDocument();
     expect(screen.getByText('My Projects')).toBeInTheDocument();
+  });
+
+  it('redirects first-login users with mustChangePassword to /settings and unlocks navigation after password change', async () => {
+    const lockedUser = {
+      id: 'u-temp',
+      name: 'Neha Kulkarni',
+      email: 'neha@workboard.io',
+      role: 'hr',
+      isActive: true,
+      mustChangePassword: true,
+    };
+    authService.getCurrentUserRequest.mockResolvedValueOnce(lockedUser);
+    authService.getAccountSettingsRequest.mockResolvedValueOnce({
+      user: lockedUser,
+      employee: null,
+      security: { passwordChangedAt: null },
+    });
+    authService.changePasswordRequest.mockResolvedValueOnce({
+      user: { ...lockedUser, mustChangePassword: false },
+      passwordChangedAt: '2026-12-17T10:00:00.000Z',
+    });
+
+    renderAt('/dashboard');
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Temporary password active — password update required/i)
+      ).toBeInTheDocument();
+    });
+
+    // Non-settings navigation items are locked (rendered disabled instead of active NavLinks)
+    const navDashboard = screen.getAllByText('Dashboard')[0].closest('span[aria-disabled="true"]');
+    expect(navDashboard).not.toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Current Password'), {
+      target: { value: 'TempPass@123' },
+    });
+    fireEvent.change(screen.getByLabelText('New Password'), {
+      target: { value: 'Permanent@2027' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm New Password'), {
+      target: { value: 'Permanent@2027' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Update Password/i }));
+
+    await waitFor(() => {
+      expect(authService.changePasswordRequest).toHaveBeenCalledWith({
+        currentPassword: 'TempPass@123',
+        newPassword: 'Permanent@2027',
+        confirmPassword: 'Permanent@2027',
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/Temporary password active — password update required/i)
+      ).not.toBeInTheDocument();
+    });
   });
 });

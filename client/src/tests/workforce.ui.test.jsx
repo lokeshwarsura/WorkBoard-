@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import App from '../App';
 import * as authService from '../services/authService';
 import * as employeeService from '../services/employeeService';
@@ -196,5 +202,181 @@ describe('Phase 4 Frontend Employee & Department UI', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByTitle('Delete Department')).not.toBeInTheDocument();
     expect(screen.getByTitle('Edit Department')).toBeInTheDocument();
+  });
+
+  it('allows Admin on /users to add a new HR user with linked department & temporary password and protects Admin accounts', async () => {
+    authService.getCurrentUserRequest.mockResolvedValueOnce({
+      id: 'u1',
+      name: 'Lokeshwar Sura',
+      email: 'admin@workboard.io',
+      role: 'admin',
+      isProtected: true,
+      isActive: true,
+    });
+
+    authService.listUsersRequest.mockResolvedValue({
+      data: [
+        {
+          id: 'u1',
+          name: 'Lokeshwar Sura',
+          email: 'admin@workboard.io',
+          role: 'admin',
+          isActive: true,
+          isProtected: true,
+          mustChangePassword: false,
+          employeeProfile: {
+            id: 'e1',
+            employeeId: 'WB-001',
+            designation: 'System Administrator',
+            department: { id: 'd1', name: 'Engineering', code: 'ENG' },
+          },
+        },
+      ],
+      meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    });
+
+    authService.createUserRequest.mockResolvedValueOnce({
+      id: 'u5',
+      name: 'Priya Nair',
+      email: 'priya.hr@workboard.io',
+      role: 'hr',
+      isActive: true,
+      mustChangePassword: true,
+      employeeProfile: {
+        id: 'e5',
+        employeeId: 'WB-005',
+        designation: 'HR Generalist',
+      },
+    });
+
+    renderAt('/users');
+
+    await waitFor(() => {
+      expect(screen.getByText('WB-001 · System Administrator')).toBeInTheDocument();
+      expect(screen.getByText('Protected')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add User/i }));
+
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText(/Department/i)).toHaveValue('d1');
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Full Name/i), {
+      target: { value: 'Priya Nair' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Work Email/i), {
+      target: { value: 'priya.hr@workboard.io' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Role/i), {
+      target: { value: 'hr' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Designation/i), {
+      target: { value: 'HR Generalist' },
+    });
+    fireEvent.change(
+      within(dialog).getByLabelText('Temporary Password *'),
+      {
+        target: { value: 'StrongTemp@2026' },
+      }
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Create Account/i }));
+
+    await waitFor(() => {
+      expect(authService.createUserRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Priya Nair',
+          email: 'priya.hr@workboard.io',
+          role: 'hr',
+          designation: 'HR Generalist',
+          department: 'd1',
+          isActive: true,
+          password: 'StrongTemp@2026',
+        })
+      );
+      expect(
+        screen.getByText(/Created HR account for Priya Nair \(WB-005\)/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('supports Role filter and allows Manager to add direct-report Employee with auto-generated Employee ID', async () => {
+    authService.getCurrentUserRequest.mockResolvedValueOnce({
+      id: 'u3',
+      name: 'Rohan Verma',
+      email: 'manager@workboard.io',
+      role: 'manager',
+      employee: 'e2',
+      isActive: true,
+    });
+    employeeService.getMyEmployeeProfileRequest.mockResolvedValueOnce({
+      id: 'e2',
+      employeeId: 'WB-003',
+      fullName: 'Rohan Verma',
+      department: { id: 'd1', name: 'Engineering', code: 'ENG' },
+    });
+    employeeService.createEmployeeRequest.mockResolvedValueOnce({
+      id: 'e6',
+      employeeId: 'WB-006',
+      fullName: 'Karan Mehta',
+    });
+
+    renderAt('/employees');
+
+    await waitFor(() => {
+      expect(screen.getByText('Ananya Patel')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('Filter by role'), {
+      target: { value: 'manager' },
+    });
+
+    await waitFor(() => {
+      expect(employeeService.listEmployeesRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'manager' })
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Employee/i }));
+    const dialog = screen.getByRole('dialog');
+
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText(/Department/i)).toHaveValue('d1');
+      expect(
+        within(dialog).getByLabelText(/Reporting Manager/i)
+      ).toHaveValue('e2');
+    });
+
+    fireEvent.change(within(dialog).getByLabelText(/First Name/i), {
+      target: { value: 'Karan' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Last Name/i), {
+      target: { value: 'Mehta' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Work Email/i), {
+      target: { value: 'karan.mehta@workboard.io' },
+    });
+    fireEvent.change(
+      within(dialog).getByPlaceholderText('Temporary onboarding password'),
+      {
+        target: { value: 'StrongTemp@2026' },
+      }
+    );
+    fireEvent.change(within(dialog).getByLabelText(/Designation/i), {
+      target: { value: 'Frontend Engineer' },
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Create Employee/i }));
+
+    await waitFor(() => {
+      expect(employeeService.createEmployeeRequest).toHaveBeenCalled();
+      const submittedPayload =
+        employeeService.createEmployeeRequest.mock.calls[0][0];
+      expect(submittedPayload.employeeId).toBeUndefined();
+      expect(submittedPayload.role).toBe('employee');
+      expect(submittedPayload.reportingManager).toBe('e2');
+      expect(submittedPayload.department).toBe('d1');
+    });
   });
 });

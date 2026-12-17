@@ -53,7 +53,7 @@ const buildInitialProfileForm = (data) => {
 };
 
 export default function SettingsPage() {
-  const { syncUser } = useAuth();
+  const { user: authUser, syncUser } = useAuth();
 
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -281,6 +281,24 @@ export default function SettingsPage() {
           and update your password securely.
         </p>
       </div>
+
+      {(accountUser?.mustChangePassword || authUser?.mustChangePassword) && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <div>
+            <p className="font-semibold">
+              Temporary password active — password update required
+            </p>
+            <p className="mt-0.5 text-xs text-amber-800">
+              For account security, please set a new personal password below
+              before accessing other WorkBoard modules.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Section C: Read-Only Account & Employee Information */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

@@ -635,5 +635,146 @@ describe('Phase 4 Checkpoint 4 — Employee & Department Management Integration 
       expect(await Employee.findById(leafId)).toBeNull();
       expect(await User.findById(leafUserId)).toBeNull();
     });
+
+    it('supports auto-generated employeeId, role creation & filtering, Manager direct-report creation, and Admin account protection', async () => {
+      const admin = await loginAs('admin@workboard.io');
+      const hr = await loginAs('hr@workboard.io');
+      const mgr = await loginAs('manager@workboard.io');
+
+      // Mark admin user protected to simulate bootstrapped Admin safeguard
+      await User.findByIdAndUpdate(ctx.employees.adminEmp.user, {
+        isProtected: true,
+      });
+
+      // Admin creates an HR employee with omitted employeeId -> auto-generated WB-XXX + mustChangePassword=true
+      const createHrRes = await admin.agent
+        .post('/api/employees')
+        .set('X-CSRF-Token', admin.csrfToken)
+        .send({
+          firstName: 'Neha',
+          lastName: 'Kulkarni',
+          email: 'neha.hr@workboard.io',
+          password: 'TempPassword@123',
+          department: ctx.departments.hrDept._id.toString(),
+          designation: 'HR Generalist',
+          role: ROLES.HR,
+          isActive: true,
+        });
+      expect(createHrRes.statusCode).toBe(201);
+      expect(createHrRes.body.data.employee.employeeId).toMatch(/^WB-\d+$/);
+      expect(createHrRes.body.data.employee.user.role).toBe(ROLES.HR);
+      expect(createHrRes.body.data.employee.user.mustChangePassword).toBe(true);
+
+      // Admin can also create inactive employee
+      const createInactiveRes = await admin.agent
+        .post('/api/employees')
+        .set('X-CSRF-Token', admin.csrfToken)
+        .send({
+          firstName: 'Inactive',
+          lastName: 'Member',
+          email: 'inactive.new@workboard.io',
+          password: 'TempPassword@123',
+          department: ctx.departments.engDept._id.toString(),
+          designation: 'QA Contractor',
+          role: ROLES.EMPLOYEE,
+          isActive: false,
+        });
+      expect(createInactiveRes.statusCode).toBe(201);
+      expect(createInactiveRes.body.data.employee.employmentStatus).toBe(
+        EMPLOYMENT_STATUS.INACTIVE
+      );
+      expect(createInactiveRes.body.data.employee.user.isActive).toBe(false);
+
+      // Manager can create direct-report Employee strictly in own department
+      const mgrCreateDirect = await mgr.agent
+        .post('/api/employees')
+        .set('X-CSRF-Token', mgr.csrfToken)
+        .send({
+          firstName: 'Karan',
+          lastName: 'Mehta',
+          email: 'karan.dev@workboard.io',
+          password: 'TempPassword@123',
+          department: ctx.departments.engDept._id.toString(),
+          designation: 'Frontend Engineer',
+          reportingManager: ctx.employees.mgrEmp._id.toString(),
+        });
+      expect(mgrCreateDirect.statusCode).toBe(201);
+      expect(mgrCreateDirect.body.data.employee.user.role).toBe(ROLES.EMPLOYEE);
+      expect(mgrCreateDirect.body.data.employee.reportingManager.id).toBe(
+        ctx.employees.mgrEmp._id.toString()
+      );
+
+      // Manager blocked from creating employee in another department or non-employee role
+      const mgrWrongDept = await mgr.agent
+        .post('/api/employees')
+        .set('X-CSRF-Token', mgr.csrfToken)
+        .send({
+          firstName: 'Cross',
+          lastName: 'Dept',
+          email: 'cross.dept@workboard.io',
+          password: 'TempPassword@123',
+          department: ctx.departments.hrDept._id.toString(),
+          designation: 'Recruiter',
+        });
+      expect(mgrWrongDept.statusCode).toBe(403);
+
+      const mgrEscalate = await mgr.agent
+        .post('/api/employees')
+        .set('X-CSRF-Token', mgr.csrfToken)
+        .send({
+          firstName: 'Role',
+          lastName: 'Escalate',
+          email: 'role.escalate@workboard.io',
+          password: 'TempPassword@123',
+          department: ctx.departments.engDept._id.toString(),
+          designation: 'Lead',
+          role: ROLES.MANAGER,
+        });
+      expect(mgrEscalate.statusCode).toBe(403);
+      expect(mgrEscalate.body.errorCode).toBe('PRIVILEGE_ESCALATION');
+
+      // Filter employees by role=hr returns HR employees
+      const hrFiltered = await admin.agent.get('/api/employees?role=hr');
+      expect(hrFiltered.statusCode).toBe(200);
+      expect(
+        hrFiltered.body.data.every((item) => item.user?.role === ROLES.HR)
+      ).toBe(true);
+      expect(hrFiltered.body.data.length).toBeGreaterThanOrEqual(2);
+
+      // Protected Admin employee cannot be edited by HR, self-deleted, or deleted by another Admin
+      const hrEditAdmin = await hr.agent
+        .patch(`/api/employees/${ctx.employees.adminEmp._id}`)
+        .set('X-CSRF-Token', hr.csrfToken)
+        .send({ designation: 'Modified Admin' });
+      expect(hrEditAdmin.statusCode).toBe(403);
+
+      const selfDeleteAdmin = await admin.agent
+        .delete(`/api/employees/${ctx.employees.adminEmp._id}`)
+        .set('X-CSRF-Token', admin.csrfToken);
+      expect(selfDeleteAdmin.statusCode).toBe(400);
+      expect(selfDeleteAdmin.body.errorCode).toBe('CANNOT_DELETE_SELF');
+
+      const secondAdminEmp = await admin.agent
+        .post('/api/employees')
+        .set('X-CSRF-Token', admin.csrfToken)
+        .send({
+          firstName: 'Second',
+          lastName: 'Admin',
+          email: 'second.admin.emp@workboard.io',
+          password: 'TempPassword@123',
+          department: ctx.departments.engDept._id.toString(),
+          designation: 'Co-Admin',
+          role: ROLES.ADMIN,
+        });
+      expect(secondAdminEmp.statusCode).toBe(201);
+
+      const adminDeleteOtherAdmin = await admin.agent
+        .delete(`/api/employees/${secondAdminEmp.body.data.employee.id}`)
+        .set('X-CSRF-Token', admin.csrfToken);
+      expect(adminDeleteOtherAdmin.statusCode).toBe(403);
+      expect(adminDeleteOtherAdmin.body.errorCode).toBe(
+        'PROTECTED_ADMIN_ACCOUNT'
+      );
+    });
   });
 });

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const LeaveRequest = require('../models/LeaveRequest.model');
 const Employee = require('../models/Employee.model');
+const User = require('../models/User.model');
 const AppError = require('../utils/AppError');
 const env = require('../config/env');
 const { runInTransaction } = require('../utils/transaction.utils');
@@ -76,6 +77,114 @@ const enumerateTouchedYears = (startDate, endDate) => {
   return years;
 };
 
+const toIdString = (val) => {
+  if (!val) return null;
+  if (typeof val === 'object' && val._id) return val._id.toString();
+  if (typeof val === 'object' && val.id) return String(val.id);
+  return String(val);
+};
+
+const getExpectedApproverLabel = (applicantRole) => {
+  if (applicantRole === ROLES.ADMIN) return 'No configured approver';
+  if (applicantRole === ROLES.HR) return 'Admin';
+  if (applicantRole === ROLES.MANAGER) return 'HR';
+  return 'Reporting Manager';
+};
+
+/**
+ * Evaluates the strict leave approval hierarchy:
+ * - Employee leave -> assigned Reporting Manager
+ * - Manager leave -> HR
+ * - HR leave -> Admin
+ * - Admin leave -> No approver (unless higher authority explicitly configured)
+ * Self-review is always forbidden.
+ */
+const evaluateLeaveReviewAuthority = ({
+  actor,
+  actorEmployeeId,
+  leaveDoc,
+}) => {
+  const applicantEmp = leaveDoc?.employee || {};
+  const applicantEmpId = toIdString(applicantEmp._id || applicantEmp);
+  const applicantUserId = toIdString(applicantEmp.user?._id || applicantEmp.user);
+  const applicantRole = applicantEmp.user?.role || ROLES.EMPLOYEE;
+  const assignedManagerId = toIdString(applicantEmp.reportingManager);
+  const expectedApprover = getExpectedApproverLabel(applicantRole);
+
+  const actorEmpIdStr = toIdString(actorEmployeeId);
+  const actorUserIdStr = toIdString(actor?.id);
+
+  if (
+    (actorEmpIdStr && applicantEmpId && actorEmpIdStr === applicantEmpId) ||
+    (actorUserIdStr && applicantUserId && actorUserIdStr === applicantUserId)
+  ) {
+    return {
+      canReview: false,
+      applicantRole,
+      expectedApprover,
+      errorCode: 'SELF_LEAVE_REVIEW_FORBIDDEN',
+      errorMessage: 'Forbidden: you cannot approve or reject your own leave request',
+    };
+  }
+
+  if (applicantRole === ROLES.ADMIN) {
+    return {
+      canReview: false,
+      applicantRole,
+      expectedApprover,
+      errorCode: 'ADMIN_LEAVE_NO_APPROVER',
+      errorMessage:
+        'Forbidden: administrator leave requests have no configured higher-level approval authority',
+    };
+  }
+
+  if (applicantRole === ROLES.HR) {
+    if (actor?.role === ROLES.ADMIN) {
+      return { canReview: true, applicantRole, expectedApprover };
+    }
+    return {
+      canReview: false,
+      applicantRole,
+      expectedApprover,
+      errorCode: 'FORBIDDEN',
+      errorMessage:
+        'Forbidden: HR leave requests can only be approved or rejected by an Administrator',
+    };
+  }
+
+  if (applicantRole === ROLES.MANAGER) {
+    if (actor?.role === ROLES.HR) {
+      return { canReview: true, applicantRole, expectedApprover };
+    }
+    return {
+      canReview: false,
+      applicantRole,
+      expectedApprover,
+      errorCode: 'FORBIDDEN',
+      errorMessage:
+        'Forbidden: Manager leave requests can only be approved or rejected by HR',
+    };
+  }
+
+  // Standard Employee leave -> strictly their assigned Reporting Manager
+  if (
+    actorEmpIdStr &&
+    assignedManagerId &&
+    actorEmpIdStr === assignedManagerId
+  ) {
+    return { canReview: true, applicantRole, expectedApprover };
+  }
+
+  return {
+    canReview: false,
+    applicantRole,
+    expectedApprover,
+    errorCode: 'FORBIDDEN',
+    errorMessage:
+      'Forbidden: employee leave requests can only be reviewed by their assigned reporting manager',
+  };
+};
+
 const formatEmployeeSummary = (emp) => {
   if (!emp) return null;
   if (typeof emp === 'object' && emp._id) {
@@ -87,6 +196,7 @@ const formatEmployeeSummary = (emp) => {
       fullName: `${emp.firstName || ''} ${emp.lastName || ''}`.trim(),
       email: emp.email,
       designation: emp.designation,
+      role: emp.user?.role || ROLES.EMPLOYEE,
       department:
         emp.department && typeof emp.department === 'object' && emp.department._id
           ? {
@@ -105,20 +215,34 @@ const formatEmployeeSummary = (emp) => {
   return { id: emp.toString() };
 };
 
-const formatLeaveRecord = (doc) => {
+const formatLeaveRecord = (doc, reviewCtx = null) => {
   if (!doc) return null;
   const obj =
     typeof doc.toObject === 'function' ? doc.toObject({ virtuals: true }) : doc;
 
+  const formattedEmployee = formatEmployeeSummary(obj.employee);
+  const applicantRole = formattedEmployee?.role || ROLES.EMPLOYEE;
+  const requiredApprover = getExpectedApproverLabel(applicantRole);
+  const canReview =
+    reviewCtx && obj.status === LEAVE_STATUS.PENDING
+      ? evaluateLeaveReviewAuthority({
+          actor: reviewCtx.actor,
+          actorEmployeeId: reviewCtx.actorEmployeeId,
+          leaveDoc: obj,
+        }).canReview
+      : false;
+
   return {
     id: (obj._id || obj.id).toString(),
-    employee: formatEmployeeSummary(obj.employee),
+    employee: formattedEmployee,
     leaveType: obj.leaveType,
     startDate: obj.startDate,
     endDate: obj.endDate,
     totalDays: Number(obj.totalDays) || 1,
     reason: obj.reason,
     status: obj.status,
+    canReview,
+    requiredApprover,
     reviewedBy: obj.reviewedBy
       ? typeof obj.reviewedBy === 'object' && obj.reviewedBy._id
         ? {
@@ -145,11 +269,17 @@ const populateLeaveQuery = (query) =>
     .populate({
       path: 'employee',
       select:
-        'employeeId firstName lastName email designation department reportingManager employmentStatus',
-      populate: {
-        path: 'department',
-        select: 'name code',
-      },
+        'employeeId firstName lastName email designation department reportingManager employmentStatus user',
+      populate: [
+        {
+          path: 'department',
+          select: 'name code',
+        },
+        {
+          path: 'user',
+          select: 'role',
+        },
+      ],
     })
     .populate(
       'reviewedBy',
@@ -416,6 +546,7 @@ const applyLeave = async ({ actor, leaveType, startDate, endDate, reason }) => {
   await notificationService.notifyLeaveSubmitted({
     leaveId: createdId,
     applicantEmployee: employeeInfo,
+    applicantRole: actor.role,
     leaveType: cleanType,
     totalDays,
     actorUserId: actor.id,
@@ -541,6 +672,7 @@ const executeLeaveListQuery = async ({
   limit = 10,
   sortBy = 'createdAt',
   sortOrder = 'desc',
+  reviewCtx = null,
 }) => {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 10));
@@ -558,7 +690,7 @@ const executeLeaveListQuery = async ({
   ]);
 
   return {
-    leaveRequests: leaveRequests.map(formatLeaveRecord),
+    leaveRequests: leaveRequests.map((doc) => formatLeaveRecord(doc, reviewCtx)),
     meta: {
       page: safePage,
       limit: safeLimit,
@@ -566,6 +698,70 @@ const executeLeaveListQuery = async ({
       totalPages: Math.max(1, Math.ceil(total / safeLimit)),
     },
   };
+};
+
+const resolveApprovableEmployeeIds = async ({ actor, actorEmployeeId }) => {
+  if (!actor) return [];
+
+  const [hrUsers, managerUsers, employeeUsers] = await Promise.all([
+    actor.role === ROLES.ADMIN
+      ? User.find({ role: ROLES.HR }).select('_id')
+      : Promise.resolve([]),
+    actor.role === ROLES.HR
+      ? User.find({ role: ROLES.MANAGER }).select('_id')
+      : Promise.resolve([]),
+    User.find({ role: ROLES.EMPLOYEE }).select('_id'),
+  ]);
+
+  const employeeUserIds = employeeUsers.map((u) => u._id);
+
+  if (actor.role === ROLES.MANAGER) {
+    if (!actorEmployeeId || employeeUserIds.length === 0) return [];
+    const directEmployeeReports = await Employee.find({
+      reportingManager: actorEmployeeId,
+      user: { $in: employeeUserIds },
+      _id: { $ne: actorEmployeeId },
+    }).select('_id');
+    return directEmployeeReports.map((e) => e._id);
+  }
+
+  if (actor.role === ROLES.HR) {
+    const orClauses = [];
+    if (managerUsers.length > 0) {
+      orClauses.push({ user: { $in: managerUsers.map((u) => u._id) } });
+    }
+    if (actorEmployeeId && employeeUserIds.length > 0) {
+      orClauses.push({
+        reportingManager: actorEmployeeId,
+        user: { $in: employeeUserIds },
+      });
+    }
+    if (orClauses.length === 0) return [];
+    const queryFilter = { $or: orClauses };
+    if (actorEmployeeId) queryFilter._id = { $ne: actorEmployeeId };
+    const matches = await Employee.find(queryFilter).select('_id');
+    return matches.map((e) => e._id);
+  }
+
+  if (actor.role === ROLES.ADMIN) {
+    const orClauses = [];
+    if (hrUsers.length > 0) {
+      orClauses.push({ user: { $in: hrUsers.map((u) => u._id) } });
+    }
+    if (actorEmployeeId && employeeUserIds.length > 0) {
+      orClauses.push({
+        reportingManager: actorEmployeeId,
+        user: { $in: employeeUserIds },
+      });
+    }
+    if (orClauses.length === 0) return [];
+    const queryFilter = { $or: orClauses };
+    if (actorEmployeeId) queryFilter._id = { $ne: actorEmployeeId };
+    const matches = await Employee.find(queryFilter).select('_id');
+    return matches.map((e) => e._id);
+  }
+
+  return [];
 };
 
 /**
@@ -598,7 +794,8 @@ const getMyLeaves = async ({
 };
 
 /**
- * Lists organization or direct-report leave requests according to role permissions.
+ * Lists leave requests while strictly scoping pending leaves to their authorized approvers
+ * and preserving organization-wide decided-leave oversight for Admin and HR.
  */
 const listLeaves = async ({
   actor,
@@ -608,6 +805,7 @@ const listLeaves = async ({
   leaveType = '',
   employee = '',
   department = '',
+  scope = '',
   startDate = '',
   endDate = '',
   sortBy = 'createdAt',
@@ -624,19 +822,18 @@ const listLeaves = async ({
     );
   }
 
-  const filter = buildLeaveFilter({ status, leaveType, startDate, endDate });
-  let scopedEmployeeIds = null;
+  const actorEmployeeId = await resolveOptionalActorEmployeeId(actor);
+  const approvableEmployeeIds = await resolveApprovableEmployeeIds({
+    actor,
+    actorEmployeeId,
+  });
 
-  if (isManager) {
-    const managerEmployeeId = await resolveOptionalActorEmployeeId(actor);
-    if (!managerEmployeeId) {
-      scopedEmployeeIds = [];
-    } else {
-      const directReports = await Employee.find({
-        reportingManager: managerEmployeeId,
-      }).select('_id');
-      scopedEmployeeIds = directReports.map((emp) => emp._id);
-    }
+  const baseFilter = buildLeaveFilter({ status, leaveType, startDate, endDate });
+  const normalizedScope = String(scope || '').trim().toLowerCase();
+
+  let scopedEmployeeIds = null;
+  if (isManager || normalizedScope === 'approvals') {
+    scopedEmployeeIds = approvableEmployeeIds;
   }
 
   if (department) {
@@ -687,21 +884,41 @@ const listLeaves = async ({
     }
   }
 
+  const andClauses = [baseFilter];
   if (scopedEmployeeIds !== null) {
-    filter.employee = { $in: scopedEmployeeIds };
+    andClauses.push({ employee: { $in: scopedEmployeeIds } });
   }
 
+  if (normalizedScope === 'approvals') {
+    andClauses.push({ status: LEAVE_STATUS.PENDING });
+  } else if (isPrivileged) {
+    // Show pending requests strictly to their authorized approvers; preserve oversight on decided history
+    andClauses.push({
+      $or: [
+        { status: { $ne: LEAVE_STATUS.PENDING } },
+        {
+          status: LEAVE_STATUS.PENDING,
+          employee: { $in: approvableEmployeeIds },
+        },
+      ],
+    });
+  }
+
+  const finalFilter =
+    andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
+
   return executeLeaveListQuery({
-    filter,
+    filter: finalFilter,
     page,
     limit,
     sortBy,
     sortOrder,
+    reviewCtx: { actor, actorEmployeeId },
   });
 };
 
 /**
- * Fetches a single leave request while enforcing owner / direct-report manager / HR / Admin permissions.
+ * Fetches a single leave request while enforcing owner / hierarchy approver / decided-oversight permissions.
  */
 const getLeaveById = async ({ actor, leaveId }) => {
   if (!mongoose.Types.ObjectId.isValid(leaveId)) {
@@ -713,24 +930,49 @@ const getLeaveById = async ({ actor, leaveId }) => {
     throw new AppError('Leave request not found', 404, 'LEAVE_NOT_FOUND');
   }
 
-  if ([ROLES.ADMIN, ROLES.HR].includes(actor?.role)) {
-    return formatLeaveRecord(leave);
-  }
-
   const actorEmployeeId = await resolveOptionalActorEmployeeId(actor);
   const ownerId = leave.employee?._id?.toString();
-  if (actorEmployeeId && ownerId && actorEmployeeId.toString() === ownerId) {
-    return formatLeaveRecord(leave);
+  const isOwner =
+    (actorEmployeeId && ownerId && actorEmployeeId.toString() === ownerId) ||
+    (leave.employee?.user &&
+      toIdString(leave.employee.user?._id || leave.employee.user) ===
+        toIdString(actor?.id));
+
+  if (isOwner) {
+    return formatLeaveRecord(leave, { actor, actorEmployeeId });
   }
 
-  const isDirectManager =
+  const authority = evaluateLeaveReviewAuthority({
+    actor,
+    actorEmployeeId,
+    leaveDoc: leave,
+  });
+
+  if (leave.status === LEAVE_STATUS.PENDING) {
+    if (authority.canReview) {
+      return formatLeaveRecord(leave, { actor, actorEmployeeId });
+    }
+    throw new AppError(
+      'Forbidden: pending leave requests can only be viewed by the requester and their authorized approver',
+      403,
+      authority.errorCode || 'FORBIDDEN'
+    );
+  }
+
+  // Non-pending decided requests retain oversight for Admin, HR, and direct Employee Reporting Managers
+  if ([ROLES.ADMIN, ROLES.HR].includes(actor?.role) || authority.canReview) {
+    return formatLeaveRecord(leave, { actor, actorEmployeeId });
+  }
+
+  const isDirectReportEmp =
     actor?.role === ROLES.MANAGER &&
     actorEmployeeId &&
     leave.employee?.reportingManager &&
-    leave.employee.reportingManager.toString() === actorEmployeeId.toString();
+    leave.employee.reportingManager.toString() === actorEmployeeId.toString() &&
+    (leave.employee?.user?.role || ROLES.EMPLOYEE) === ROLES.EMPLOYEE;
 
-  if (isDirectManager) {
-    return formatLeaveRecord(leave);
+  if (isDirectReportEmp) {
+    return formatLeaveRecord(leave, { actor, actorEmployeeId });
   }
 
   throw new AppError(
@@ -741,7 +983,7 @@ const getLeaveById = async ({ actor, leaveId }) => {
 };
 
 /**
- * Approves or rejects a pending leave request inside an ACID transaction with RBAC and self-review prevention.
+ * Approves or rejects a pending leave request inside an ACID transaction enforcing strict hierarchy.
  */
 const reviewLeaveRequest = async ({
   actor,
@@ -772,7 +1014,11 @@ const reviewLeaveRequest = async ({
   const { updatedId, applicantEmployeeId, leaveType } = await runInTransaction(
     async (session) => {
       const leave = await LeaveRequest.findById(leaveId)
-        .populate('employee', 'reportingManager employmentStatus')
+        .populate({
+          path: 'employee',
+          select: 'reportingManager employmentStatus user',
+          populate: { path: 'user', select: 'role' },
+        })
         .session(session);
 
       if (!leave) {
@@ -784,33 +1030,18 @@ const reviewLeaveRequest = async ({
         session
       );
 
-      if (
-        reviewerEmployeeId &&
-        leave.employee?._id &&
-        reviewerEmployeeId.toString() === leave.employee._id.toString()
-      ) {
-        throw new AppError(
-          'Forbidden: you cannot approve or reject your own leave request',
-          403,
-          'SELF_LEAVE_REVIEW_FORBIDDEN'
-        );
-      }
+      const authority = evaluateLeaveReviewAuthority({
+        actor,
+        actorEmployeeId: reviewerEmployeeId,
+        leaveDoc: leave,
+      });
 
-      if (isManager) {
-        const managerId = leave.employee?.reportingManager
-          ? leave.employee.reportingManager.toString()
-          : null;
-        if (
-          !reviewerEmployeeId ||
-          !managerId ||
-          managerId !== reviewerEmployeeId.toString()
-        ) {
-          throw new AppError(
-            'Forbidden: managers can only approve or reject leave requests for direct reports',
-            403,
-            'FORBIDDEN'
-          );
-        }
+      if (!authority.canReview) {
+        throw new AppError(
+          authority.errorMessage,
+          403,
+          authority.errorCode || 'FORBIDDEN'
+        );
       }
 
       if (leave.status !== LEAVE_STATUS.PENDING) {

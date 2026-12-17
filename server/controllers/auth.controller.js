@@ -60,18 +60,31 @@ const getMe = asyncHandler(async (req, res) => {
 });
 
 const createUser = asyncHandler(async (req, res) => {
-  const created = await authService.createUser({
+  const created = await authService.provisionUserAccount({
     actor: req.user,
     name: req.body.name,
+    firstName: req.body.firstName,
+    lastName: req.body.lastName,
     email: req.body.email,
     password: req.body.password,
     role: req.body.role,
+    employeeId: req.body.employeeId,
+    department: req.body.department,
+    designation: req.body.designation,
+    reportingManager: req.body.reportingManager,
+    joiningDate: req.body.joiningDate,
+    employmentType: req.body.employmentType,
+    isActive: req.body.isActive,
   });
 
   return sendSuccess(res, {
     statusCode: 201,
-    message: 'User account created successfully',
-    data: { user: created },
+    message: created.employee
+      ? 'User account and linked employee profile created successfully'
+      : 'User account created successfully',
+    data: created.employee
+      ? { user: created.user, employee: created.employee }
+      : { user: created.user },
   });
 });
 
@@ -82,6 +95,7 @@ const listUsers = asyncHandler(async (req, res) => {
     limit: req.query.limit,
     search: req.query.search,
     role: req.query.role,
+    department: req.query.department,
     isActive: req.query.isActive,
   });
 

@@ -6,6 +6,7 @@ const app = require('../app');
 const User = require('../models/User.model');
 const Department = require('../models/Department.model');
 const Employee = require('../models/Employee.model');
+const Notification = require('../models/Notification.model');
 const { hashPassword } = require('../services/auth.service');
 const {
   ROLES,
@@ -382,10 +383,10 @@ describe('Phase 5 — Leave Management Integration Tests', () => {
         'WB-202'
       );
 
-      // Cannot re-reject an already approved leave
-      const doubleReview = await adminSession.agent
+      // Authorized approver cannot re-reject an already approved leave
+      const doubleReview = await mgrSession.agent
         .patch(`/api/leaves/${directLeaveId}/reject`)
-        .set('X-CSRF-Token', adminSession.csrfToken)
+        .set('X-CSRF-Token', mgrSession.csrfToken)
         .send({ reviewComment: 'Too late' });
       expect(doubleReview.statusCode).toBe(409);
 
@@ -446,7 +447,7 @@ describe('Phase 5 — Leave Management Integration Tests', () => {
     it('allows owner to cancel only pending leave requests and blocks peer cancellations', async () => {
       const directSession = await loginAs('employee@workboard.io');
       const otherSession = await loginAs('other@workboard.io');
-      const hrSession = await loginAs('hr@workboard.io');
+      const mgrSession = await loginAs('manager@workboard.io');
 
       const applyRes = await directSession.agent
         .post('/api/leaves')
@@ -492,9 +493,9 @@ describe('Phase 5 — Leave Management Integration Tests', () => {
       expect(secondApply.statusCode).toBe(201);
       const secondId = secondApply.body.data.leaveRequest.id;
 
-      await hrSession.agent
+      await mgrSession.agent
         .patch(`/api/leaves/${secondId}/approve`)
-        .set('X-CSRF-Token', hrSession.csrfToken)
+        .set('X-CSRF-Token', mgrSession.csrfToken)
         .send({});
 
       // Cannot cancel once approved
@@ -505,6 +506,195 @@ describe('Phase 5 — Leave Management Integration Tests', () => {
       expect(cancelApproved.body.errorCode).toBe(
         'INVALID_LEAVE_STATUS_TRANSITION'
       );
+    });
+
+    it('enforces strict four-tier leave approval hierarchy, oversight scoping, and targeted hierarchy notifications', async () => {
+      const adminSession = await loginAs('admin@workboard.io');
+      const hrSession = await loginAs('hr@workboard.io');
+      const mgrSession = await loginAs('manager@workboard.io');
+      const directSession = await loginAs('employee@workboard.io');
+
+      // Clear any prior notifications for clean count checks
+      await Notification.deleteMany({});
+
+      // 1. Direct Employee leave -> Reporting Manager ONLY
+      const empLeaveRes = await directSession.agent
+        .post('/api/leaves')
+        .set('X-CSRF-Token', directSession.csrfToken)
+        .send({
+          leaveType: 'casual',
+          startDate: '2026-11-02',
+          endDate: '2026-11-03',
+          reason: 'Family event',
+        });
+      expect(empLeaveRes.statusCode).toBe(201);
+      const empLeaveId = empLeaveRes.body.data.leaveRequest.id;
+
+      // Admin and HR do NOT see direct Employee leave in approval queue, and cannot approve it
+      const adminQueueBefore = await adminSession.agent.get(
+        '/api/leaves?scope=approvals'
+      );
+      expect(adminQueueBefore.statusCode).toBe(200);
+      expect(
+        adminQueueBefore.body.data.some((item) => item.id === empLeaveId)
+      ).toBe(false);
+
+      const hrQueueBefore = await hrSession.agent.get(
+        '/api/leaves?scope=approvals'
+      );
+      expect(
+        hrQueueBefore.body.data.some((item) => item.id === empLeaveId)
+      ).toBe(false);
+
+      const adminApproveEmp = await adminSession.agent
+        .patch(`/api/leaves/${empLeaveId}/approve`)
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({});
+      expect(adminApproveEmp.statusCode).toBe(403);
+
+      const hrApproveEmp = await hrSession.agent
+        .patch(`/api/leaves/${empLeaveId}/approve`)
+        .set('X-CSRF-Token', hrSession.csrfToken)
+        .send({});
+      expect(hrApproveEmp.statusCode).toBe(403);
+
+      // Assigned Reporting Manager sees and approves it
+      const mgrQueue = await mgrSession.agent.get('/api/leaves?scope=approvals');
+      expect(mgrQueue.body.data.map((i) => i.id)).toContain(empLeaveId);
+
+      // 2. Manager leave -> HR ONLY
+      const mgrLeaveRes = await mgrSession.agent
+        .post('/api/leaves')
+        .set('X-CSRF-Token', mgrSession.csrfToken)
+        .send({
+          leaveType: 'annual',
+          startDate: '2026-11-10',
+          endDate: '2026-11-11',
+          reason: 'Manager annual break',
+        });
+      expect(mgrLeaveRes.statusCode).toBe(201);
+      const mgrLeaveId = mgrLeaveRes.body.data.leaveRequest.id;
+
+      // Self-review blocked & Admin blocked from Manager leave
+      const mgrSelfApprove = await mgrSession.agent
+        .patch(`/api/leaves/${mgrLeaveId}/approve`)
+        .set('X-CSRF-Token', mgrSession.csrfToken)
+        .send({});
+      expect(mgrSelfApprove.statusCode).toBe(403);
+      expect(mgrSelfApprove.body.errorCode).toBe('SELF_LEAVE_REVIEW_FORBIDDEN');
+
+      const adminApproveMgr = await adminSession.agent
+        .patch(`/api/leaves/${mgrLeaveId}/approve`)
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({});
+      expect(adminApproveMgr.statusCode).toBe(403);
+
+      // HR sees Manager leave in approval queue & approves it
+      const hrQueueWithMgr = await hrSession.agent.get(
+        '/api/leaves?scope=approvals'
+      );
+      expect(hrQueueWithMgr.body.data.map((i) => i.id)).toContain(mgrLeaveId);
+
+      const hrApproveMgr = await hrSession.agent
+        .patch(`/api/leaves/${mgrLeaveId}/approve`)
+        .set('X-CSRF-Token', hrSession.csrfToken)
+        .send({ reviewComment: 'Approved by HR' });
+      expect(hrApproveMgr.statusCode).toBe(200);
+      expect(hrApproveMgr.body.data.leaveRequest.status).toBe(
+        LEAVE_STATUS.APPROVED
+      );
+
+      // 3. HR leave -> Admin ONLY
+      const hrLeaveRes = await hrSession.agent
+        .post('/api/leaves')
+        .set('X-CSRF-Token', hrSession.csrfToken)
+        .send({
+          leaveType: 'sick',
+          startDate: '2026-11-16',
+          endDate: '2026-11-16',
+          reason: 'Dental appointment',
+        });
+      expect(hrLeaveRes.statusCode).toBe(201);
+      const hrLeaveId = hrLeaveRes.body.data.leaveRequest.id;
+
+      const hrSelfTry = await hrSession.agent
+        .patch(`/api/leaves/${hrLeaveId}/approve`)
+        .set('X-CSRF-Token', hrSession.csrfToken)
+        .send({});
+      expect(hrSelfTry.statusCode).toBe(403);
+      expect(hrSelfTry.body.errorCode).toBe('SELF_LEAVE_REVIEW_FORBIDDEN');
+
+      const adminQueueWithHr = await adminSession.agent.get(
+        '/api/leaves?scope=approvals'
+      );
+      expect(adminQueueWithHr.body.data.map((i) => i.id)).toContain(hrLeaveId);
+
+      const adminApproveHr = await adminSession.agent
+        .patch(`/api/leaves/${hrLeaveId}/approve`)
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({ reviewComment: 'Approved by Admin' });
+      expect(adminApproveHr.statusCode).toBe(200);
+
+      // 4. Admin leave -> No approver
+      const adminLeaveRes = await adminSession.agent
+        .post('/api/leaves')
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({
+          leaveType: 'casual',
+          startDate: '2026-11-23',
+          endDate: '2026-11-23',
+          reason: 'Personal work',
+        });
+      expect(adminLeaveRes.statusCode).toBe(201);
+      const adminLeaveId = adminLeaveRes.body.data.leaveRequest.id;
+
+      const adminSelfTry = await adminSession.agent
+        .patch(`/api/leaves/${adminLeaveId}/approve`)
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({});
+      expect(adminSelfTry.statusCode).toBe(403);
+      expect(adminSelfTry.body.errorCode).toBe('SELF_LEAVE_REVIEW_FORBIDDEN');
+
+      const hrApproveAdmin = await hrSession.agent
+        .patch(`/api/leaves/${adminLeaveId}/approve`)
+        .set('X-CSRF-Token', hrSession.csrfToken)
+        .send({});
+      expect(hrApproveAdmin.statusCode).toBe(403);
+      expect(hrApproveAdmin.body.errorCode).toBe('ADMIN_LEAVE_NO_APPROVER');
+
+      // Oversight scope returns decided records without unauthorized pending leaves
+      const oversightRes = await adminSession.agent.get(
+        '/api/leaves?scope=oversight'
+      );
+      expect(oversightRes.statusCode).toBe(200);
+      const oversightIds = oversightRes.body.data.map((item) => item.id);
+      expect(oversightIds).toContain(mgrLeaveId);
+      expect(oversightIds).toContain(hrLeaveId);
+      expect(oversightIds).not.toContain(empLeaveId);
+
+      // Verify notifications went ONLY to designated approvers
+      const mgrNotifs = await mgrSession.agent.get('/api/notifications');
+      const hrNotifs = await hrSession.agent.get('/api/notifications');
+      const adminNotifs = await adminSession.agent.get('/api/notifications');
+
+      expect(
+        mgrNotifs.body.data.filter((n) => n.entityId === empLeaveId)
+      ).toHaveLength(1);
+      expect(
+        adminNotifs.body.data.filter((n) => n.entityId === empLeaveId)
+      ).toHaveLength(0);
+      expect(
+        hrNotifs.body.data.filter((n) => n.entityId === mgrLeaveId)
+      ).toHaveLength(1);
+      expect(
+        adminNotifs.body.data.filter((n) => n.entityId === mgrLeaveId)
+      ).toHaveLength(0);
+      expect(
+        adminNotifs.body.data.filter((n) => n.entityId === hrLeaveId)
+      ).toHaveLength(1);
+      expect(
+        hrNotifs.body.data.filter((n) => n.entityId === adminLeaveId)
+      ).toHaveLength(0);
     });
   });
 });

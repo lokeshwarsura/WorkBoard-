@@ -477,4 +477,112 @@ describe('Phase 5 Frontend Attendance & Leave Management UI', () => {
       expect(leaveService.cancelLeaveRequest).toHaveBeenCalledWith('l-new');
     });
   });
+
+  it('separates Approval Queue and Organization Oversight for Admin and hides Approve/Reject when canReview is false', async () => {
+    authService.getCurrentUserRequest.mockResolvedValueOnce({
+      id: 'u1',
+      name: 'Lokeshwar Sura',
+      email: 'admin@workboard.io',
+      role: 'admin',
+      employee: 'e1',
+      isActive: true,
+    });
+
+    leaveService.getLeaveBalancesRequest.mockResolvedValue({
+      year: 2026,
+      employeeId: 'e1',
+      balances: SAMPLE_BALANCES,
+    });
+    leaveService.getMyLeavesRequest.mockResolvedValue({
+      data: [],
+      meta: { page: 1, limit: 10, total: 0, totalPages: 1 },
+    });
+    leaveService.listLeavesRequest.mockImplementation(async ({ scope }) => {
+      if (scope === 'oversight') {
+        return {
+          data: [
+            {
+              id: 'ov-1',
+              employee: {
+                id: 'e4',
+                fullName: 'Ananya Patel',
+                employeeId: 'WB-004',
+                role: 'employee',
+                department: { id: 'd1', name: 'Engineering' },
+              },
+              leaveType: 'annual',
+              startDate: '2026-12-01T00:00:00.000Z',
+              endDate: '2026-12-02T00:00:00.000Z',
+              totalDays: 2,
+              reason: 'Manager approved leave',
+              status: 'approved',
+              canReview: false,
+              requiredApprover: 'Reporting Manager',
+            },
+          ],
+          meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+        };
+      }
+      return {
+        data: [
+          {
+            id: 'ap-hr-1',
+            employee: {
+              id: 'e2',
+              fullName: 'Priya Nair',
+              employeeId: 'WB-002',
+              role: 'hr',
+              department: { id: 'd2', name: 'Human Resources' },
+            },
+            leaveType: 'sick',
+            startDate: '2026-12-20T00:00:00.000Z',
+            endDate: '2026-12-20T00:00:00.000Z',
+            totalDays: 1,
+            reason: 'Clinic visit',
+            status: 'pending',
+            canReview: true,
+            requiredApprover: 'Admin',
+          },
+        ],
+        meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      };
+    });
+
+    renderAt('/leaves');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Approval Queue/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Organization Oversight/i })
+      ).toBeInTheDocument();
+    });
+
+    // Approval Queue loads scope='approvals' and shows Approve/Reject for HR leave
+    fireEvent.click(screen.getByRole('button', { name: /Approval Queue/i }));
+    await waitFor(() => {
+      expect(leaveService.listLeavesRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ scope: 'approvals' })
+      );
+      expect(screen.getByText('Priya Nair')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Approve/i })
+      ).toBeInTheDocument();
+    });
+
+    // Organization Oversight loads scope='oversight' and never displays Approve/Reject buttons
+    fireEvent.click(
+      screen.getByRole('button', { name: /Organization Oversight/i })
+    );
+    await waitFor(() => {
+      expect(leaveService.listLeavesRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ scope: 'oversight' })
+      );
+      expect(screen.getByText('Ananya Patel')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole('button', { name: /Approve/i })
+    ).not.toBeInTheDocument();
+  });
 });

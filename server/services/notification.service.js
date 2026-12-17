@@ -174,12 +174,17 @@ const dispatchNotifications = async (items = []) => {
 };
 
 /**
- * Notify reporting manager (or fallback active HR/Admin reviewers) when leave is submitted.
+ * Notify strictly the authorized hierarchy approver when a leave request is submitted:
+ * - Employee -> assigned Reporting Manager
+ * - Manager -> active HR users
+ * - HR -> active Admin users
+ * - Admin -> none (no higher configured approver)
  * Never exposes private medical/personal reason strings in notification messages.
  */
 const notifyLeaveSubmitted = async ({
   leaveId,
   applicantEmployee,
+  applicantRole = null,
   leaveType,
   totalDays,
   actorUserId,
@@ -187,25 +192,45 @@ const notifyLeaveSubmitted = async ({
   try {
     if (!leaveId || !applicantEmployee) return [];
 
+    let resolvedRole = applicantRole;
+    if (!resolvedRole && applicantEmployee._id) {
+      const linkedUser = await User.findOne({ employee: applicantEmployee._id }).select(
+        'role'
+      );
+      resolvedRole = linkedUser?.role || ROLES.EMPLOYEE;
+    }
+    resolvedRole = resolvedRole || ROLES.EMPLOYEE;
+
     const fullName = `${applicantEmployee.firstName || ''} ${applicantEmployee.lastName || ''}`.trim() || 'An employee';
     let recipientUserIds = [];
 
-    if (applicantEmployee.reportingManager) {
-      const mgrUsers = await resolveUserIdsForEmployees([
-        applicantEmployee.reportingManager,
-      ]);
-      recipientUserIds = mgrUsers.filter((id) => id !== toObjectIdString(actorUserId));
+    if (resolvedRole === ROLES.ADMIN) {
+      return [];
     }
 
-    if (recipientUserIds.length === 0) {
-      const hrAdminUsers = await User.find({
-        role: { $in: [ROLES.ADMIN, ROLES.HR] },
+    if (resolvedRole === ROLES.HR) {
+      const adminUsers = await User.find({
+        role: ROLES.ADMIN,
         isActive: true,
         _id: { $ne: actorUserId },
       })
         .select('_id')
         .limit(10);
-      recipientUserIds = hrAdminUsers.map((u) => u._id.toString());
+      recipientUserIds = adminUsers.map((u) => u._id.toString());
+    } else if (resolvedRole === ROLES.MANAGER) {
+      const hrUsers = await User.find({
+        role: ROLES.HR,
+        isActive: true,
+        _id: { $ne: actorUserId },
+      })
+        .select('_id')
+        .limit(10);
+      recipientUserIds = hrUsers.map((u) => u._id.toString());
+    } else if (applicantEmployee.reportingManager) {
+      const mgrUsers = await resolveUserIdsForEmployees([
+        applicantEmployee.reportingManager,
+      ]);
+      recipientUserIds = mgrUsers.filter((id) => id !== toObjectIdString(actorUserId));
     }
 
     const daysLabel = `${totalDays || 1} day${Number(totalDays) === 1 ? '' : 's'}`;

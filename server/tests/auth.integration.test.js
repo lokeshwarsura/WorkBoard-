@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const request = require('supertest');
 const app = require('../app');
 const User = require('../models/User.model');
+const Department = require('../models/Department.model');
+const Employee = require('../models/Employee.model');
 const { hashPassword } = require('../services/auth.service');
 const { signAccessToken } = require('../utils/jwt.utils');
 const { ROLES } = require('../config/constants');
@@ -394,6 +396,114 @@ describe('Checkpoint 4 — Auth & RBAC Integration Tests (Isolated Test DB)', ()
             .send({ role: ROLES.ADMIN })
         ).statusCode
       ).toBe(403);
+    });
+
+    it('14. provisions linked User + Employee via POST /api/auth/users, filters by department, clears mustChangePassword, and protects Admin', async () => {
+      const adminSession = await loginAs('admin.test@workboard.io');
+      const hrSession = await loginAs('hr.test@workboard.io');
+
+      const dept = await Department.create({
+        name: 'Product Ops',
+        code: 'PRD',
+        description: 'Product Operations',
+        isActive: true,
+      });
+
+      // Mark sole seeded admin protected
+      await User.findByIdAndUpdate(seeded.admin._id, { isProtected: true });
+
+      // Admin provisions Manager user with department + designation -> creates User & Employee atomically
+      // Even if a caller passes mustChangePassword: false, provisioned accounts force mustChangePassword: true
+      const tempPass = 'TempOnboard@2026';
+      const provRes = await adminSession.agent
+        .post('/api/auth/users')
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({
+          name: 'Vikram Rao',
+          email: 'vikram.mgr@workboard.io',
+          password: tempPass,
+          role: ROLES.MANAGER,
+          department: dept._id.toString(),
+          designation: 'Product Manager',
+          isActive: true,
+          mustChangePassword: false,
+        });
+      expect(provRes.statusCode).toBe(201);
+      expect(provRes.body.data.user.role).toBe(ROLES.MANAGER);
+      expect(provRes.body.data.user.mustChangePassword).toBe(true);
+      expect(provRes.body.data.employee).toBeTruthy();
+      expect(provRes.body.data.employee.employeeId).toMatch(/^WB-\d+$/);
+
+      // Department filter on /api/auth/users returns provisioned user with employeeProfile
+      const filteredUsers = await adminSession.agent.get(
+        `/api/auth/users?department=${dept._id}&isActive=true`
+      );
+      expect(filteredUsers.statusCode).toBe(200);
+      expect(filteredUsers.body.data).toHaveLength(1);
+      expect(filteredUsers.body.data[0].email).toBe('vikram.mgr@workboard.io');
+      expect(filteredUsers.body.data[0].employeeProfile.designation).toBe(
+        'Product Manager'
+      );
+
+      // HR cannot escalate role on /api/auth/users
+      const hrTryMgr = await hrSession.agent
+        .post('/api/auth/users')
+        .set('X-CSRF-Token', hrSession.csrfToken)
+        .send({
+          name: 'Blocked Mgr',
+          email: 'blocked.mgr@workboard.io',
+          password: tempPass,
+          role: ROLES.MANAGER,
+          department: dept._id.toString(),
+          designation: 'Ops Manager',
+        });
+      expect(hrTryMgr.statusCode).toBe(403);
+
+      // Provisioned user logs in with temporary password -> mustChangePassword=true -> clears on change-password
+      const agent = request.agent(app);
+      const tempLoginRes = await agent
+        .post('/api/auth/login')
+        .send({ email: 'vikram.mgr@workboard.io', password: tempPass });
+      expect(tempLoginRes.statusCode).toBe(200);
+      expect(tempLoginRes.body.data.user.mustChangePassword).toBe(true);
+
+      const newPass = 'PermanentPass@2027!';
+      const changeRes = await agent
+        .patch('/api/auth/change-password')
+        .set('X-CSRF-Token', tempLoginRes.body.data.csrfToken)
+        .send({
+          currentPassword: tempPass,
+          newPassword: newPass,
+          confirmPassword: newPass,
+        });
+      expect(changeRes.statusCode).toBe(200);
+      expect(changeRes.body.data.user.mustChangePassword).toBe(false);
+
+      // Admin cannot demote self (400) and another Admin cannot demote protected Admin (403)
+      const selfDemoteAdmin = await adminSession.agent
+        .patch(`/api/auth/users/${seeded.admin._id}/role`)
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({ role: ROLES.EMPLOYEE });
+      expect(selfDemoteAdmin.statusCode).toBe(400);
+
+      const secondAdminRes = await adminSession.agent
+        .post('/api/auth/users')
+        .set('X-CSRF-Token', adminSession.csrfToken)
+        .send({
+          name: 'Second Admin',
+          email: 'second.admin@workboard.io',
+          password: TEST_PASS,
+          role: ROLES.ADMIN,
+        });
+      expect(secondAdminRes.statusCode).toBe(201);
+      const secondAdminSession = await loginAs('second.admin@workboard.io');
+
+      const demoteProtected = await secondAdminSession.agent
+        .patch(`/api/auth/users/${seeded.admin._id}/role`)
+        .set('X-CSRF-Token', secondAdminSession.csrfToken)
+        .send({ role: ROLES.EMPLOYEE });
+      expect(demoteProtected.statusCode).toBe(403);
+      expect(demoteProtected.body.errorCode).toBe('PROTECTED_ADMIN_ACCOUNT');
     });
   });
 });

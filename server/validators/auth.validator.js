@@ -1,5 +1,5 @@
 const { body, param } = require('express-validator');
-const { ROLE_LIST } = require('../config/constants');
+const { ROLE_LIST, EMPLOYMENT_TYPES } = require('../config/constants');
 
 // Use trim + toLowerCase instead of express-validator's normalizeEmail() so dots in Gmail addresses are preserved
 const normalizeEmailInput = (value) =>
@@ -21,11 +21,20 @@ const loginValidator = [
 
 const createUserValidator = [
   body('name')
+    .optional({ values: 'falsy' })
     .trim()
-    .notEmpty()
-    .withMessage('Name is required')
     .isLength({ min: 2, max: 100 })
     .withMessage('Name must be between 2 and 100 characters'),
+  body('firstName')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ min: 1, max: 60 })
+    .withMessage('First name must be between 1 and 60 characters'),
+  body('lastName')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ min: 1, max: 60 })
+    .withMessage('Last name must be between 1 and 60 characters'),
   body('email')
     .customSanitizer(normalizeEmailInput)
     .notEmpty()
@@ -44,6 +53,39 @@ const createUserValidator = [
     .toLowerCase()
     .isIn(ROLE_LIST)
     .withMessage(`Role must be one of: ${ROLE_LIST.join(', ')}`),
+  body('employeeId')
+    .optional({ values: 'falsy' })
+    .trim()
+    .toUpperCase()
+    .matches(/^[A-Z0-9_-]{3,20}$/)
+    .withMessage('Employee ID must be 3–20 characters (A-Z, 0-9, _ or -)'),
+  body('department')
+    .optional({ values: 'falsy' })
+    .isMongoId()
+    .withMessage('Invalid department ID'),
+  body('designation')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Designation must be between 2 and 100 characters'),
+  body('reportingManager')
+    .optional({ nullable: true, values: 'falsy' })
+    .isMongoId()
+    .withMessage('Invalid reporting manager ID'),
+  body('joiningDate')
+    .optional({ values: 'falsy' })
+    .isISO8601()
+    .withMessage('Joining date must be a valid ISO date'),
+  body('employmentType')
+    .optional({ values: 'falsy' })
+    .isIn(EMPLOYMENT_TYPES)
+    .withMessage(
+      `Employment type must be one of: ${EMPLOYMENT_TYPES.join(', ')}`
+    ),
+  body('isActive')
+    .optional()
+    .isBoolean({ strict: true })
+    .withMessage('isActive must be a boolean'),
 ];
 
 const userIdParamValidator = [

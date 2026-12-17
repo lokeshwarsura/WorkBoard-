@@ -58,6 +58,14 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
+    },
+    isProtected: {
+      type: Boolean,
+      default: false,
+    },
     tokenVersion: {
       type: Number,
       default: 0,
@@ -103,6 +111,8 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     role: this.role,
     employee: this.employee ? this.employee.toString() : null,
     isActive: this.isActive,
+    mustChangePassword: Boolean(this.mustChangePassword),
+    isProtected: Boolean(this.isProtected),
     lastLoginAt: this.lastLoginAt,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,

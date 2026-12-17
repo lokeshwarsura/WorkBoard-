@@ -23,7 +23,11 @@ import { listDepartmentsRequest } from '../services/departmentService';
 import StatusBadge from '../components/common/StatusBadge';
 import ConfirmModal from '../components/common/ConfirmModal';
 import EmployeeFormModal from '../components/employees/EmployeeFormModal';
-import { ROLES } from '../utils/navigationConfig';
+import {
+  ROLE_BADGE_VARIANTS,
+  ROLE_LABELS,
+  ROLES,
+} from '../utils/navigationConfig';
 import {
   EMPLOYMENT_STATUS_LABELS,
   EMPLOYMENT_STATUS_VARIANTS,
@@ -36,6 +40,7 @@ export default function EmployeesPage() {
   const isAdmin = user?.role === ROLES.ADMIN;
   const canManage = [ROLES.ADMIN, ROLES.HR].includes(user?.role);
   const isManager = user?.role === ROLES.MANAGER;
+  const canCreate = [ROLES.ADMIN, ROLES.HR, ROLES.MANAGER].includes(user?.role);
 
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -45,6 +50,7 @@ export default function EmployeesPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [departmentFilter, setDepartmentFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [scope, setScope] = useState('all');
@@ -80,6 +86,7 @@ export default function EmployeesPage() {
           limit: 10,
           search: debouncedSearch.trim() || undefined,
           department: departmentFilter || undefined,
+          role: roleFilter || undefined,
           employmentStatus: statusFilter || undefined,
           employmentType: typeFilter || undefined,
           scope: isManager ? scope : undefined,
@@ -98,6 +105,7 @@ export default function EmployeesPage() {
       page,
       debouncedSearch,
       departmentFilter,
+      roleFilter,
       statusFilter,
       typeFilter,
       isManager,
@@ -114,6 +122,7 @@ export default function EmployeesPage() {
   const handleClearFilters = () => {
     setSearch('');
     setDepartmentFilter('');
+    setRoleFilter('');
     setStatusFilter('');
     setTypeFilter('');
     setScope('all');
@@ -125,6 +134,7 @@ export default function EmployeesPage() {
   const hasActiveFilters =
     Boolean(search) ||
     Boolean(departmentFilter) ||
+    Boolean(roleFilter) ||
     Boolean(statusFilter) ||
     Boolean(typeFilter) ||
     scope !== 'all';
@@ -179,7 +189,7 @@ export default function EmployeesPage() {
           </p>
         </div>
 
-        {canManage && (
+        {canCreate && (
           <button
             type="button"
             onClick={() =>
@@ -195,7 +205,7 @@ export default function EmployeesPage() {
 
       {/* Search & Filters */}
       <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
           <div className="relative lg:col-span-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -258,6 +268,22 @@ export default function EmployeesPage() {
                 {label}
               </option>
             ))}
+          </select>
+
+          <select
+            value={roleFilter}
+            onChange={(e) => {
+              setRoleFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by role"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-600 focus:outline-none"
+          >
+            <option value="">All Roles</option>
+            <option value={ROLES.ADMIN}>{ROLE_LABELS[ROLES.ADMIN]}</option>
+            <option value={ROLES.HR}>{ROLE_LABELS[ROLES.HR]}</option>
+            <option value={ROLES.MANAGER}>{ROLE_LABELS[ROLES.MANAGER]}</option>
+            <option value={ROLES.EMPLOYEE}>{ROLE_LABELS[ROLES.EMPLOYEE]}</option>
           </select>
         </div>
 
@@ -376,7 +402,13 @@ export default function EmployeesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 bg-white">
-                {employees.map((emp) => (
+                {employees.map((emp) => {
+                  const isProtectedAdminRow =
+                    emp.user?.role === ROLES.ADMIN || Boolean(emp.user?.isProtected);
+                  const canMutateRow =
+                    isAdmin || (canManage && !isProtectedAdminRow);
+                  const canDeleteRow = isAdmin && !isProtectedAdminRow;
+                  return (
                   <tr key={emp.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -385,12 +417,23 @@ export default function EmployeesPage() {
                           {emp.lastName?.[0]}
                         </div>
                         <div>
-                          <Link
-                            to={`/employees/${emp.id}`}
-                            className="font-medium text-slate-900 hover:text-brand-600"
-                          >
-                            {emp.fullName}
-                          </Link>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              to={`/employees/${emp.id}`}
+                              className="font-medium text-slate-900 hover:text-brand-600"
+                            >
+                              {emp.fullName}
+                            </Link>
+                            {emp.user?.role && (
+                              <StatusBadge
+                                variant={
+                                  ROLE_BADGE_VARIANTS[emp.user.role] || 'neutral'
+                                }
+                              >
+                                {ROLE_LABELS[emp.user.role] || emp.user.role}
+                              </StatusBadge>
+                            )}
+                          </div>
                           <p className="text-xs text-slate-500">
                             {emp.employeeId} · {emp.designation}
                           </p>
@@ -417,7 +460,7 @@ export default function EmployeesPage() {
                       {formatDate(emp.joiningDate)}
                     </td>
                     <td className="px-5 py-3.5">
-                      {canManage ? (
+                      {canMutateRow ? (
                         <select
                           value={emp.employmentStatus}
                           disabled={busyId === emp.id}
@@ -452,7 +495,7 @@ export default function EmployeesPage() {
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </Link>
-                        {canManage && (
+                        {canMutateRow && (
                           <button
                             type="button"
                             title="Edit Employee"
@@ -468,7 +511,7 @@ export default function EmployeesPage() {
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
                         )}
-                        {isAdmin && (
+                        {canDeleteRow && (
                           <button
                             type="button"
                             title="Delete Employee"
@@ -481,7 +524,8 @@ export default function EmployeesPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

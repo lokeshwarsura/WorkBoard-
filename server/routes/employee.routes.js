@@ -31,7 +31,7 @@ router.get(
 router.post(
   '/',
   csrfProtection,
-  authorizeRoles(ROLES.ADMIN, ROLES.HR),
+  authorizeRoles(ROLES.ADMIN, ROLES.HR, ROLES.MANAGER),
   createEmployeeValidator,
   validateRequest,
   employeeController.createEmployee

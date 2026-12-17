@@ -144,9 +144,10 @@ export default function LeavesPage() {
         };
 
         let res;
-        if (activeTab === 'team' && canReviewLeaves) {
+        if ((activeTab === 'team' || activeTab === 'oversight') && canReviewLeaves) {
           res = await listLeavesRequest({
             ...params,
+            scope: activeTab === 'oversight' ? 'oversight' : 'approvals',
             department: departmentFilter || undefined,
             employee: employeeFilter || undefined,
           });
@@ -370,8 +371,22 @@ export default function LeavesPage() {
                 }`}
               >
                 <Users className="h-4 w-4" />
-                {isPrivileged ? 'Organization Approvals' : 'Team Approvals'}
+                {isPrivileged ? 'Approval Queue' : 'Team Approvals'}
               </button>
+              {isPrivileged && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('oversight')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                    activeTab === 'oversight'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FileText className="h-4 w-4" />
+                  Organization Oversight
+                </button>
+              )}
             </div>
           )}
 
@@ -556,7 +571,7 @@ export default function LeavesPage() {
             />
           </div>
 
-          {activeTab === 'team' && isPrivileged && (
+          {(activeTab === 'team' || activeTab === 'oversight') && isPrivileged && (
             <div>
               <label
                 htmlFor="leave-dept-filter"
@@ -580,7 +595,7 @@ export default function LeavesPage() {
             </div>
           )}
 
-          {activeTab === 'team' && canReviewLeaves && (
+          {(activeTab === 'team' || activeTab === 'oversight') && canReviewLeaves && (
             <div>
               <label
                 htmlFor="leave-emp-filter"
@@ -640,7 +655,9 @@ export default function LeavesPage() {
               {hasFilters
                 ? 'Try clearing or adjusting your active filters.'
                 : activeTab === 'team'
-                ? 'No team leave requests match the current view.'
+                ? 'No leave requests require your approval right now.'
+                : activeTab === 'oversight'
+                ? 'No decided organization leave requests match this view.'
                 : 'Submit a leave request using the Apply Leave button above.'}
             </p>
           </div>
@@ -649,7 +666,7 @@ export default function LeavesPage() {
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  {activeTab === 'team' && (
+                  {(activeTab === 'team' || activeTab === 'oversight') && (
                     <th className="px-4 py-3">Employee</th>
                   )}
                   <th className="px-4 py-3">Leave Type</th>
@@ -666,17 +683,20 @@ export default function LeavesPage() {
                     user?.employee &&
                     req.employee?.id &&
                     String(user.employee) === String(req.employee.id);
+                  const isAuthorizedApprover =
+                    req.canReview !== undefined ? Boolean(req.canReview) : true;
                   const canApproveOrReject =
                     activeTab === 'team' &&
                     canReviewLeaves &&
                     req.status === 'pending' &&
-                    !isOwnRequest;
+                    !isOwnRequest &&
+                    isAuthorizedApprover;
                   const canCancel =
                     activeTab === 'my' && req.status === 'pending';
 
                   return (
                     <tr key={req.id} className="hover:bg-slate-50/70">
-                      {activeTab === 'team' && (
+                      {(activeTab === 'team' || activeTab === 'oversight') && (
                         <td className="px-4 py-3">
                           <div className="font-medium text-slate-900">
                             {req.employee?.fullName || 'Unknown'}
@@ -685,6 +705,9 @@ export default function LeavesPage() {
                             {req.employee?.employeeId}
                             {req.employee?.department?.name
                               ? ` · ${req.employee.department.name}`
+                              : ''}
+                            {req.employee?.role
+                              ? ` · ${req.employee.role.toUpperCase()}`
                               : ''}
                           </div>
                         </td>
@@ -765,7 +788,11 @@ export default function LeavesPage() {
                         {!canCancel &&
                           !canApproveOrReject &&
                           !(activeTab === 'team' && req.status === 'pending' && isOwnRequest) && (
-                            <span className="text-xs text-slate-400">—</span>
+                            <span className="text-xs text-slate-400">
+                              {req.status === 'pending' && req.requiredApprover
+                                ? `Approver: ${req.requiredApprover}`
+                                : '—'}
+                            </span>
                           )}
                       </td>
                     </tr>

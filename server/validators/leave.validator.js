@@ -89,6 +89,10 @@ const leaveListQueryValidator = [
     .optional({ values: 'falsy' })
     .isMongoId()
     .withMessage('Invalid department filter ID'),
+  query('scope')
+    .optional({ values: 'falsy' })
+    .isIn(['approvals', 'oversight'])
+    .withMessage('scope must be one of: approvals, oversight'),
 ];
 
 module.exports = {

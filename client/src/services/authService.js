@@ -31,7 +31,11 @@ export const listUsersRequest = async (params = {}) => {
 
 export const createUserRequest = async (payload) => {
   const response = await apiClient.post('/auth/users', payload);
-  return response.data.data.user;
+  const { user, employee } = response.data.data || {};
+  return {
+    ...user,
+    employeeProfile: employee || user?.employeeProfile || null,
+  };
 };
 
 export const updateUserRoleRequest = async (userId, role) => {

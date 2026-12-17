@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  Lock,
   LogOut,
   Menu,
   X,
@@ -62,6 +63,8 @@ export default function AppLayout() {
     navigate('/login', { replace: true });
   };
 
+  const requiresPasswordChange = Boolean(user?.mustChangePassword);
+
   const renderNavLinks = (collapsed) => (
     <nav aria-label="Primary Navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
       {visibleSections.map((section) => (
@@ -74,6 +77,26 @@ export default function AppLayout() {
           <div className="space-y-0.5">
             {section.items.map((item) => {
               const Icon = item.icon;
+              if (requiresPasswordChange && item.path !== '/settings') {
+                return (
+                  <span
+                    key={item.path}
+                    aria-disabled="true"
+                    title="Update your temporary password in Account Settings to unlock"
+                    className={`flex cursor-not-allowed items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-slate-400 opacity-60 ${
+                      collapsed ? 'justify-center' : ''
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!collapsed && (
+                      <span className="flex flex-1 items-center justify-between gap-2">
+                        <span>{item.label}</span>
+                        <Lock className="h-3 w-3 shrink-0" />
+                      </span>
+                    )}
+                  </span>
+                );
+              }
               return (
                 <NavLink
                   key={item.path}

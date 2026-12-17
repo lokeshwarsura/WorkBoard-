@@ -63,6 +63,7 @@ const listLeaves = asyncHandler(async (req, res) => {
     leaveType: req.query.leaveType,
     employee: req.query.employee,
     department: req.query.department,
+    scope: req.query.scope,
     startDate: req.query.startDate,
     endDate: req.query.endDate,
     sortBy: req.query.sortBy,

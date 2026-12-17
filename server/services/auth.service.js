@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User.model');
+const Employee = require('../models/Employee.model');
 const AppError = require('../utils/AppError');
 const env = require('../config/env');
 const { ROLES, ROLE_LIST } = require('../config/constants');
@@ -20,21 +21,61 @@ const normalizeEmail = (email) =>
 
 const sanitizeUser = (user) => {
   if (!user) return null;
+
+  let base;
   if (typeof user.toSafeObject === 'function') {
-    return user.toSafeObject();
+    base = user.toSafeObject();
+  } else {
+    base = {
+      id: user._id ? user._id.toString() : user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      employee: user.employee ? user.employee.toString() : null,
+      isActive: user.isActive,
+      mustChangePassword: Boolean(user.mustChangePassword),
+      isProtected: Boolean(user.isProtected),
+      lastLoginAt: user.lastLoginAt || null,
+      createdAt: user.createdAt || null,
+      updatedAt: user.updatedAt || null,
+    };
   }
 
-  return {
-    id: user._id ? user._id.toString() : user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    employee: user.employee ? user.employee.toString() : null,
-    isActive: user.isActive,
-    lastLoginAt: user.lastLoginAt || null,
-    createdAt: user.createdAt || null,
-    updatedAt: user.updatedAt || null,
-  };
+  if (user.employee && typeof user.employee === 'object' && user.employee._id) {
+    base.employee = user.employee._id.toString();
+    base.employeeProfile = {
+      id: user.employee._id.toString(),
+      employeeId: user.employee.employeeId,
+      designation: user.employee.designation,
+      employmentStatus: user.employee.employmentStatus,
+      department:
+        user.employee.department &&
+        typeof user.employee.department === 'object' &&
+        user.employee.department._id
+          ? {
+              id: user.employee.department._id.toString(),
+              name: user.employee.department.name,
+              code: user.employee.department.code,
+            }
+          : user.employee.department
+          ? { id: user.employee.department.toString() }
+          : null,
+      reportingManager: user.employee.reportingManager
+        ? typeof user.employee.reportingManager === 'object' &&
+          user.employee.reportingManager._id
+          ? {
+              id: user.employee.reportingManager._id.toString(),
+              employeeId: user.employee.reportingManager.employeeId,
+              fullName: `${user.employee.reportingManager.firstName || ''} ${
+                user.employee.reportingManager.lastName || ''
+              }`.trim(),
+            }
+          : { id: user.employee.reportingManager.toString() }
+        : null,
+    };
+  }
+
+  return base;
 };
 
 /**
@@ -209,13 +250,31 @@ const verifyUserSessionFromToken = async (token) => {
  * Public self-registration is disabled; newly created accounts default to 'employee'.
  * Only Admin may assign a non-employee role; HR attempts to assign elevated roles are rejected.
  */
+const splitFullName = (fullName) => {
+  const clean = typeof fullName === 'string' ? fullName.trim().replace(/\s+/g, ' ') : '';
+  if (!clean) return { firstName: '', lastName: '' };
+  const parts = clean.split(' ');
+  const firstName = parts[0];
+  const lastName = parts.length > 1 ? parts.slice(1).join(' ') : 'User';
+  return { firstName, lastName };
+};
+
+/**
+ * Creates a new user account on behalf of an authorized Admin or HR actor.
+ * Supports full unified User + Employee provisioning when department/designation are provided,
+ * and blocks non-Admin privilege escalation cleanly.
+ */
 const createUser = async ({
   actor,
   name,
+  firstName,
+  lastName,
   email,
   password,
   role,
   employeeId = null,
+  isActive = true,
+  mustChangePassword = true,
 }) => {
   if (!actor || ![ROLES.ADMIN, ROLES.HR].includes(actor.role)) {
     throw new AppError(
@@ -226,7 +285,16 @@ const createUser = async ({
   }
 
   const normalizedEmail = normalizeEmail(email);
-  if (!name || typeof name !== 'string' || name.trim().length < 2) {
+  const derivedNames =
+    firstName && lastName
+      ? { firstName: String(firstName).trim(), lastName: String(lastName).trim() }
+      : splitFullName(name);
+  const resolvedFullName =
+    name && String(name).trim()
+      ? String(name).trim()
+      : `${derivedNames.firstName} ${derivedNames.lastName}`.trim();
+
+  if (!resolvedFullName || resolvedFullName.length < 2) {
     throw new AppError(
       'Name must be at least 2 characters',
       400,
@@ -242,11 +310,7 @@ const createUser = async ({
   if (role !== undefined && role !== null && role !== '') {
     const normalizedRole = String(role).trim().toLowerCase();
     if (!ROLE_LIST.includes(normalizedRole)) {
-      throw new AppError(
-        'Invalid role specified',
-        400,
-        'INVALID_ROLE'
-      );
+      throw new AppError('Invalid role specified', 400, 'INVALID_ROLE');
     }
     if (actor.role !== ROLES.ADMIN && normalizedRole !== ROLES.EMPLOYEE) {
       throw new AppError(
@@ -270,15 +334,120 @@ const createUser = async ({
   const passwordHash = await hashPassword(password);
 
   const user = await User.create({
-    name: name.trim(),
+    name: resolvedFullName,
     email: normalizedEmail,
     passwordHash,
     role: assignedRole,
     employee: employeeId || null,
-    isActive: true,
+    isActive: typeof isActive === 'boolean' ? isActive : true,
+    mustChangePassword:
+      mustChangePassword !== undefined ? Boolean(mustChangePassword) : true,
   });
 
   return sanitizeUser(user);
+};
+
+/**
+ * Provisions either a full User + Employee record (when department/designation are provided)
+ * or a standalone User record while preserving role and transaction guarantees.
+ */
+const provisionUserAccount = async ({
+  actor,
+  name,
+  firstName,
+  lastName,
+  email,
+  password,
+  role,
+  employeeId = null,
+  department,
+  designation,
+  reportingManager,
+  joiningDate,
+  employmentType,
+  isActive,
+}) => {
+  if (!actor || ![ROLES.ADMIN, ROLES.HR].includes(actor.role)) {
+    throw new AppError(
+      'Only Admin or HR users can create accounts',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  const hasEmployeeFields = Boolean(department || designation);
+  if (!hasEmployeeFields) {
+    const user = await createUser({
+      actor,
+      name,
+      firstName,
+      lastName,
+      email,
+      password,
+      role,
+      employeeId,
+      isActive,
+      mustChangePassword: true,
+    });
+    return { user, employee: null };
+  }
+
+  if (!department || !designation) {
+    throw new AppError(
+      'Department and designation are both required when provisioning an employee profile',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  const derivedNames =
+    firstName && lastName
+      ? { firstName: String(firstName).trim(), lastName: String(lastName).trim() }
+      : splitFullName(name);
+
+  if (!derivedNames.firstName || !derivedNames.lastName) {
+    throw new AppError(
+      'Full name must be at least 2 characters',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  // Lazy require avoids circular import between auth.service and employee.service
+  const { createEmployee } = require('./employee.service');
+  const createdEmployee = await createEmployee({
+    actor,
+    payload: {
+      employeeId: employeeId || undefined,
+      firstName: derivedNames.firstName,
+      lastName: derivedNames.lastName,
+      email,
+      password,
+      role,
+      department,
+      designation,
+      reportingManager: reportingManager || null,
+      joiningDate: joiningDate || undefined,
+      employmentType: employmentType || 'full_time',
+      isActive: isActive !== undefined ? Boolean(isActive) : true,
+    },
+  });
+
+  const userDoc = await User.findById(
+    createdEmployee.user?.id || createdEmployee.user
+  ).populate({
+    path: 'employee',
+    select: 'employeeId designation department reportingManager employmentStatus',
+    populate: [
+      { path: 'department', select: 'name code' },
+      { path: 'reportingManager', select: 'employeeId firstName lastName' },
+    ],
+  });
+
+  return {
+    user: sanitizeUser(userDoc),
+    employee: createdEmployee,
+  };
 };
 
 /**
@@ -312,6 +481,29 @@ const updateUserRole = async ({ actor, targetUserId, role }) => {
     throw new AppError('Target user not found', 404, 'USER_NOT_FOUND');
   }
 
+  if (targetUser.isProtected && normalizedRole !== ROLES.ADMIN) {
+    throw new AppError(
+      'Protected administrator accounts cannot be demoted',
+      403,
+      'PROTECTED_ADMIN_ACCOUNT'
+    );
+  }
+
+  if (targetUser.role === ROLES.ADMIN && normalizedRole !== ROLES.ADMIN) {
+    const otherActiveAdmins = await User.countDocuments({
+      _id: { $ne: targetUser._id },
+      role: ROLES.ADMIN,
+      isActive: true,
+    });
+    if (otherActiveAdmins === 0) {
+      throw new AppError(
+        'Cannot demote the last active administrator account',
+        409,
+        'PROTECTED_ADMIN_ACCOUNT'
+      );
+    }
+  }
+
   targetUser.role = normalizedRole;
   targetUser.tokenVersion = (targetUser.tokenVersion || 0) + 1;
   await targetUser.save();
@@ -320,7 +512,7 @@ const updateUserRole = async ({ actor, targetUserId, role }) => {
 };
 
 /**
- * Lists users with pagination, search, and role/status filtering (Admin and HR only).
+ * Lists users with pagination, search, department, and role/status filtering (Admin and HR only).
  */
 const listUsers = async ({
   actor,
@@ -328,6 +520,7 @@ const listUsers = async ({
   limit = 10,
   search = '',
   role = '',
+  department = '',
   isActive,
 }) => {
   if (!actor || ![ROLES.ADMIN, ROLES.HR].includes(actor.role)) {
@@ -342,10 +535,24 @@ const listUsers = async ({
   const safeLimit = Math.min(50, Math.max(1, Number(limit) || 10));
   const filter = {};
 
+  if (department) {
+    const deptEmployees = await Employee.find({ department }).select('_id');
+    filter.employee = { $in: deptEmployees.map((e) => e._id) };
+  }
+
   if (search && typeof search === 'string' && search.trim()) {
     const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(escaped, 'i');
-    filter.$or = [{ name: regex }, { email: regex }];
+    const matchingEmployees = await Employee.find({
+      $or: [{ employeeId: regex }, { designation: regex }],
+    }).select('_id');
+    const matchedEmpIds = matchingEmployees.map((e) => e._id);
+
+    filter.$or = [
+      { name: regex },
+      { email: regex },
+      ...(matchedEmpIds.length > 0 ? [{ employee: { $in: matchedEmpIds } }] : []),
+    ];
   }
 
   if (role && ROLE_LIST.includes(String(role).trim().toLowerCase())) {
@@ -360,6 +567,15 @@ const listUsers = async ({
 
   const [users, total] = await Promise.all([
     User.find(filter)
+      .populate({
+        path: 'employee',
+        select:
+          'employeeId designation department reportingManager employmentStatus',
+        populate: [
+          { path: 'department', select: 'name code' },
+          { path: 'reportingManager', select: 'employeeId firstName lastName' },
+        ],
+      })
       .sort({ createdAt: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
@@ -437,11 +653,44 @@ const updateUserStatus = async ({ actor, targetUserId, isActive }) => {
     throw new AppError('Target user not found', 404, 'USER_NOT_FOUND');
   }
 
+  if (targetUser.isProtected && isActive === false) {
+    throw new AppError(
+      'Protected administrator accounts cannot be deactivated',
+      403,
+      'PROTECTED_ADMIN_ACCOUNT'
+    );
+  }
+
+  if (targetUser.role === ROLES.ADMIN && isActive === false) {
+    const otherActiveAdmins = await User.countDocuments({
+      _id: { $ne: targetUser._id },
+      role: ROLES.ADMIN,
+      isActive: true,
+    });
+    if (otherActiveAdmins === 0) {
+      throw new AppError(
+        'Cannot deactivate the last active administrator account',
+        409,
+        'PROTECTED_ADMIN_ACCOUNT'
+      );
+    }
+  }
+
   targetUser.isActive = isActive;
   if (!isActive) {
     targetUser.tokenVersion = (targetUser.tokenVersion || 0) + 1;
   }
   await targetUser.save();
+
+  if (targetUser.employee) {
+    await Employee.findByIdAndUpdate(targetUser.employee, {
+      $set: {
+        employmentStatus: isActive
+          ? 'active'
+          : 'inactive',
+      },
+    });
+  }
 
   return sanitizeUser(targetUser);
 };
@@ -512,6 +761,7 @@ const changePassword = async ({
   const newHash = await hashPassword(newPassword);
   user.passwordHash = newHash;
   user.passwordChangedAt = new Date();
+  user.mustChangePassword = false;
   user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
@@ -540,6 +790,7 @@ module.exports = {
   getCurrentUser,
   verifyUserSessionFromToken,
   createUser,
+  provisionUserAccount,
   updateUserRole,
   listUsers,
   getUserById,
