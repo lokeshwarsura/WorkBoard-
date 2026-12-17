@@ -2,6 +2,40 @@ const { body, param } = require('express-validator');
 const { EMPLOYMENT_STATUS, EMPLOYMENT_TYPES } = require('../config/constants');
 
 const EMPLOYMENT_STATUS_LIST = Object.values(EMPLOYMENT_STATUS);
+const ADDRESS_FIELD_LIMITS = {
+  street: 150,
+  city: 80,
+  state: 80,
+  country: 80,
+  postalCode: 20,
+};
+
+const validateProfileImageUrl = (value) => {
+  if (!value) return true;
+  if (!/^(https?:\/\/|\/)/i.test(value)) {
+    throw new Error(
+      'Profile image must be a valid http(s) URL or relative path'
+    );
+  }
+  return true;
+};
+
+const validateAddressObject = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Address must be an object');
+  }
+  for (const [key, maxLen] of Object.entries(ADDRESS_FIELD_LIMITS)) {
+    if (value[key] !== undefined) {
+      if (typeof value[key] !== 'string') {
+        throw new Error(`Address ${key} must be a string`);
+      }
+      if (value[key].trim().length > maxLen) {
+        throw new Error(`Address ${key} cannot exceed ${maxLen} characters`);
+      }
+    }
+  }
+  return true;
+};
 
 const normalizeEmailInput = (value) =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -82,14 +116,16 @@ const createEmployeeValidator = [
   body('profileImage')
     .optional()
     .isString()
+    .withMessage('Profile image URL must be a string')
     .trim()
     .isLength({ max: 500 })
-    .withMessage('Profile image URL cannot exceed 500 characters'),
+    .withMessage('Profile image URL cannot exceed 500 characters')
+    .custom(validateProfileImageUrl),
   body('workloadLimit')
     .optional()
     .isInt({ min: 1, max: 25 })
     .withMessage('Workload limit must be an integer between 1 and 25'),
-  body('address').optional().isObject().withMessage('Address must be an object'),
+  body('address').optional().custom(validateAddressObject),
 ];
 
 const updateEmployeeValidator = [
@@ -147,14 +183,16 @@ const updateEmployeeValidator = [
   body('profileImage')
     .optional()
     .isString()
+    .withMessage('Profile image URL must be a string')
     .trim()
     .isLength({ max: 500 })
-    .withMessage('Profile image URL cannot exceed 500 characters'),
+    .withMessage('Profile image URL cannot exceed 500 characters')
+    .custom(validateProfileImageUrl),
   body('workloadLimit')
     .optional()
     .isInt({ min: 1, max: 25 })
     .withMessage('Workload limit must be an integer between 1 and 25'),
-  body('address').optional().isObject().withMessage('Address must be an object'),
+  body('address').optional().custom(validateAddressObject),
 ];
 
 const updateEmployeeStatusValidator = [

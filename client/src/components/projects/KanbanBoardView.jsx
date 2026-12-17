@@ -64,7 +64,7 @@ export default function KanbanBoardView({
                   );
                   const canMove = Boolean(
                     (isManagerOrAdmin && (canManageProject || task.canEdit !== false)) ||
-                      isAssignedEmployee
+                      (isAssignedEmployee && task.status !== 'done')
                   );
                   const statusChoices =
                     currentUser?.role === ROLES.EMPLOYEE

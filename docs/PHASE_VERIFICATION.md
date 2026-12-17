@@ -4,6 +4,26 @@ This document records verified test executions, build outputs, live environment 
 
 ---
 
+## Phase 9 — End-to-End QA, Bug Fixes & Verification
+
+- **Status:** Automated & Static QA Completed (`BLOCKED` on automated Chrome DevTools connection — manual Chrome UI walkthrough & screenshots pending user browser launch)
+- **Starting Baseline Verified (`Checkpoint 1`):** Clean `main` synced `0/0` with `origin/main` at `839e95b`; live MongoDB Atlas `workboard` database healthy (`HTTP 200`, `replicaSet: true`) with all 4 demo account roles confirmed; initial `11/11` direct Jest (`77/77`) and `7/7` Vitest (`27/27`) suites passed, while intermittent `npm --prefix server test` mid-run early termination was identified for diagnosis.
+- **Confirmed QA Fixes Applied (`Checkpoints 2–13`):**
+  - `server/tests/helpers/testDb.js`: Replaced `mongoose.connection.close(true)` + duplicate `disconnect()` with clean single `await mongoose.disconnect()` and `{ maxPoolSize: 5, serverSelectionTimeoutMS: 10000 }`, stabilizing `npm --prefix server test` (`0` early exits, `0` open handles).
+  - `server/services/employee.service.js`: Blocked deleting employees referenced by projects, memberships, tasks, attendance, leaves, comments, or activity logs (`409 EMPLOYEE_HAS_REFERENCES`), deactivated `ProjectMember` memberships when employee status leaves `active`, and returned empty list when Manager `scope=team` lacks a linked Employee record.
+  - `server/services/department.service.js`: Blocked deleting departments still referenced by any `Project` (`409 DEPARTMENT_HAS_PROJECTS`).
+  - `server/validators/employee.validator.js`: Added safe `profileImage` URL scheme enforcement (`/^(https?:\/\/|\/)/i`) and `address` nested field bounds parity with `auth.validator.js`.
+  - `server/utils/timezone.js`, `attendance.validator.js`, `analytics.validator.js`: Added shared `isValidWorkDate` calendar validator (`YYYY-MM-DD` rejecting dates like `2026-02-30` with `400`) and `getCompanyTodayUtcStart`.
+  - `server/services/task.service.js`, `project.service.js`, `availability.service.js`: Aligned task overdue evaluations (`formatTask`, `listTasks?overdue=true`) to `Asia/Kolkata`, returned empty on `scope=my` without a linked Employee, blocked Employee reopening of `done` tasks (`403 TASK_COMPLETION_FORBIDDEN`), blocked task/status mutations on `cancelled` projects (`400 PROJECT_CANCELLED`), filtered null employee refs in `getAssigneeInsights`, and omitted `leave.reason` from internal availability query projection.
+  - `client/src/`: Fixed `KanbanBoardView.jsx` & `TaskDetailDrawer.jsx` so Employees cannot mutate completed (`done`) tasks, handled `EMPLOYEE_PROFILE_REQUIRED` gracefully on `AttendancePage.jsx` and `LeavesPage.jsx`, updated `SystemStatusPage.jsx` badge to `WorkBoard v1.0`, and deleted dead `ModulePlaceholderPage.jsx`.
+- **Verification Results (`Checkpoints 14–15`):**
+  - **Backend Tests (`npm --prefix server test`):** **`12 passed, 12 total` suites (`79 passed, 79 total` tests)** in `73.402 s` against `workboard_test` (adding `server/tests/e2e-security.integration.test.js` covering all 10 cross-module workflows and security boundaries).
+  - **Frontend Tests (`npm --prefix client test`):** **`8 passed (8)` files (`31 passed (31)` tests)** in `2.61 s` (adding `client/src/tests/e2e-qa.ui.test.jsx`).
+  - **Frontend Production Build (`npm --prefix client run build`):** **`2310` modules transformed, built in `4.23s`, `0` warnings** (`index-*.js`: `33.57 kB`; lazy `vendor-recharts`: `420.70 kB`).
+  - **Chrome Browser QA (`Checkpoint 11`):** `BLOCKED` — `chrome_devtools.list_pages` reported `DevToolsActivePort` missing at `C:\Users\user\AppData\Local\Google\Chrome\User Data\DevToolsActivePort`; genuine live Chrome UI walkthrough across desktop/tablet/`375px` viewports and screenshot capture in `docs/screenshots/` remain pending manual execution. Detailed findings & walkthrough steps are recorded in [docs/END_TO_END_TEST_REPORT.md](docs/END_TO_END_TEST_REPORT.md).
+
+---
+
 ## Phase 1 — Requirements, Architecture & Database Design
 - **Status:** Completed & Approved
 - **Artifacts:** Engineering plan covering functional/non-functional requirements, layered MERN architecture, 11 MongoDB schemas and indexes, RBAC matrix, REST API specification, frontend layout/routes, 11-phase roadmap, and 72-hour MVP scope.

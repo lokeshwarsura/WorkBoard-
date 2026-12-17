@@ -952,22 +952,24 @@ const getAssigneeInsights = async ({
     .sort({ role: 1, joinedAt: 1 });
 
   const candidates = await Promise.all(
-    activeMembers.map(async (m) => {
-      const empId = m.employee._id;
-      const [workload, leaveConflicts] = await Promise.all([
-        getEmployeeWorkload(empId),
-        getApprovedLeaveConflicts(empId, { dueDate: targetDue }),
-      ]);
-      return {
-        employee: formatEmployeeMini(m.employee),
-        projectRole: m.role,
-        workload,
-        leaveConflicts,
-        hasLeaveConflict: leaveConflicts.some((l) =>
-          targetDue ? l.overlapsDueDate : l.isOnLeaveToday
-        ),
-      };
-    })
+    activeMembers
+      .filter((m) => m.employee && m.employee._id)
+      .map(async (m) => {
+        const empId = m.employee._id;
+        const [workload, leaveConflicts] = await Promise.all([
+          getEmployeeWorkload(empId),
+          getApprovedLeaveConflicts(empId, { dueDate: targetDue }),
+        ]);
+        return {
+          employee: formatEmployeeMini(m.employee),
+          projectRole: m.role,
+          workload,
+          leaveConflicts,
+          hasLeaveConflict: leaveConflicts.some((l) =>
+            targetDue ? l.overlapsDueDate : l.isOnLeaveToday
+          ),
+        };
+      })
   );
 
   return { candidates };

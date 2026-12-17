@@ -29,7 +29,8 @@ const connectTestDB = async () => {
   mongoose.set('bufferCommands', false);
 
   await mongoose.connect(testUri, {
-    serverSelectionTimeoutMS: 8000,
+    serverSelectionTimeoutMS: 10000,
+    maxPoolSize: 5,
   });
 
   if (!mongoose.connection.name.endsWith('_test')) {
@@ -58,9 +59,8 @@ const clearTestCollections = async () => {
 
 const disconnectTestDB = async () => {
   if (mongoose.connection.readyState !== 0) {
-    await mongoose.connection.close(true);
+    await mongoose.disconnect();
   }
-  await mongoose.disconnect();
 };
 
 module.exports = {

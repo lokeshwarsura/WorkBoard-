@@ -127,7 +127,7 @@ const getApprovedLeaveConflicts = async (
     startDate: { $lte: overallEnd },
     endDate: { $gte: overallStart },
   })
-    .select('leaveType startDate endDate totalDays reason')
+    .select('leaveType startDate endDate totalDays')
     .sort({ startDate: 1 });
 
   if (session) leaveQuery = leaveQuery.session(session);

@@ -9,7 +9,7 @@ This document records genuine development activities performed using the **Code0
 ## Status Overview
 
 - **Completed Code0 Activities:** `0 / 3–5` *(Pending manual execution in VS Code)*
-- **Next Recommended Action:** Run **Activity #1** through **Activity #4** below in the Code0 VS Code extension, review Code0's suggestions, verify any edits with `npm --prefix server test` and `npm --prefix client test`, and record the real outcomes here.
+- **Next Recommended Action:** Run **3–5 activities** from **Activity #1 through Activity #6** below in the Code0 VS Code extension, review Code0's suggestions, verify any edits with `npm --prefix server test` and `npm --prefix client test`, and record the real outcomes here without fabricating runs.
 
 ---
 

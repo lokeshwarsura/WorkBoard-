@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Department = require('../models/Department.model');
 const Employee = require('../models/Employee.model');
+const Project = require('../models/Project.model');
 const AppError = require('../utils/AppError');
 const { ROLES, EMPLOYMENT_STATUS } = require('../config/constants');
 
@@ -420,14 +421,22 @@ const deleteDepartment = async ({ actor, departmentId }) => {
     throw new AppError('Department not found', 404, 'DEPARTMENT_NOT_FOUND');
   }
 
-  const assignedCount = await Employee.countDocuments({
-    department: department._id,
-  });
+  const [assignedCount, projectCount] = await Promise.all([
+    Employee.countDocuments({ department: department._id }),
+    Project.countDocuments({ department: department._id }),
+  ]);
   if (assignedCount > 0) {
     throw new AppError(
       `Cannot delete department containing ${assignedCount} employee(s). Reassign employees first.`,
       409,
       'DEPARTMENT_HAS_EMPLOYEES'
+    );
+  }
+  if (projectCount > 0) {
+    throw new AppError(
+      `Cannot delete department referenced by ${projectCount} project(s). Reassign projects or deactivate instead.`,
+      409,
+      'DEPARTMENT_HAS_PROJECTS'
     );
   }
 

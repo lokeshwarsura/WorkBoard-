@@ -156,17 +156,18 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - [x] **Phase 6:** Project, Membership, Task & Kanban Management
 - [x] **Phase 7:** Role-Based Dashboards & Analytics (Recharts + Aggregation Pipelines)
 - [x] **Phase 8:** Final Integration, Notifications, Account Settings & Application Polish
+- [x] **Phase 9:** End-to-End QA, Bug Fixes, Security Regression & Verification *(Chrome live walkthrough & screenshots pending developer Chrome session)*
 
 ---
 
 ## Code0 AI-Assisted Development & Known Limitations
 
-- **Code0 (CodeZero) Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3 through Phase 8 review prompts (`Activities #1–#6`) and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
-- **Known Current Limitations (Phase 8 Scope):**
+- **Code0 (CodeZero) Status:** Awaiting manual developer review runs in the Code0 VS Code extension (`0 / 3–5` completed); suggested Phase 3 through Phase 8 review prompts (`Activities #1–#6`) and logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
+- **Known Current Limitations (Phase 9 Verified Scope):**
   - Password reset / forgot-password email delivery and external push/SMS providers are deferred outside MVP scope.
   - Default annual leave quotas (`annual: 18`, `sick: 10`, `casual: 8`) are configured globally via `DEFAULT_LEAVE_QUOTAS` without custom per-employee accrual schedules.
   - In-app notifications use lightweight header polling (`45s` when tab is visible) rather than WebSockets.
-  - Live Chrome UI walkthrough across all four demo accounts and developer execution of CodeZero `Activities #1–#6` remain pending manual action.
+  - Automated Chrome DevTools browser verification failed to connect (`DevToolsActivePort` missing), so live Chrome UI walkthrough across all four demo accounts, `docs/screenshots/` captures, and developer execution of CodeZero `Activities #1–#6` remain pending manual verification.
   - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.
 
 ---
@@ -183,10 +184,16 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 
 - **Account Settings (`/settings`):** Exposes `GET /api/auth/settings`, `PATCH /api/auth/profile` (atomic self-service personal contact/name/address updates blocking privileged role/status/department/email edits), and `PATCH /api/auth/change-password` (rotates HTTP-only JWT & CSRF cookies while incrementing `tokenVersion` to revoke prior sessions).
 - **In-App Notification Center (`NotificationBell` & `/api/notifications`):** Persists private notifications (`leave_submitted`, `leave_approved`, `leave_rejected`, `task_assigned`, `task_status_changed`, `project_member_added`, `project_updated`) with ownership enforcement (`403`/`404`), duplicate suppression, non-blocking dispatch, unread count badge, All/Unread tabs, mark-read, mark-all-read, delete, and deep navigation.
-- **Bundle Splitting & Polish:** Route-level `React.lazy` + Rollup `manualChunks` reduced the initial entry bundle from `1,002.35 kB` (`272.26 kB` gzip) to `33.57 kB` (`9.99 kB` gzip), eliminating Vite `>500 kB` chunk warnings.
+- **Bundle Splitting & Polish:** Route-level `React.lazy` + Rollup `manualChunks` reduced the initial entry bundle from `1,002.35 kB` (`272.26 kB` gzip) to `33.57 kB` (`10.00 kB` gzip), eliminating Vite `>500 kB` chunk warnings.
+
+## Phase 9: End-to-End QA, Bug Fixes & Verification
+
+- **Cross-Module & Security Regression (`server/tests/e2e-security.integration.test.js`):** Verifies end-to-end onboarding, check-in/check-out, leave notification & approval lifecycle, project/task Kanban completion & `100%` progress updates, role dashboards vs `/api/analytics/reports` restrictions, settings password rotation & logout revocation, strict `Asia/Kolkata` task overdue calculation across UTC midnight, CSRF enforcement, invalid calendar date rejections (`2026-02-30`), unsafe URI checks, and referential integrity blocks (`12/12` backend Jest suites, `79/79` tests passing).
+- **Frontend QA & Polish (`client/src/tests/e2e-qa.ui.test.jsx`):** Hardens employee read-only state for completed (`done`) Kanban/drawer tasks, gracefully transitions unlinked Admins on `/attendance` and `/leaves` to team management views when no employee profile exists, updates `SystemStatusPage` release badge (`WorkBoard v1.0`), removes dead `ModulePlaceholderPage.jsx`, and passes `8/8` Vitest suites (`31/31` tests) + Vite production build (`4.23s`, `0` warnings). Full details are in [docs/END_TO_END_TEST_REPORT.md](docs/END_TO_END_TEST_REPORT.md).
 
 ## Documentation Links
 
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [Phase Verification Ledger](docs/PHASE_VERIFICATION.md)
+- [End-to-End Test Report](docs/END_TO_END_TEST_REPORT.md)
 - [Code0 Usage Log](docs/CODE0_USAGE.md)

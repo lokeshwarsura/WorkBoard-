@@ -1,16 +1,15 @@
 const { query } = require('express-validator');
-
-const WORK_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const { isValidWorkDate } = require('../utils/timezone');
 
 const dateRangeQueryValidator = [
   query('startDate')
     .optional({ values: 'falsy' })
-    .matches(WORK_DATE_REGEX)
-    .withMessage('startDate must be in YYYY-MM-DD format'),
+    .custom((value) => isValidWorkDate(value))
+    .withMessage('startDate must be a valid calendar date in YYYY-MM-DD format'),
   query('endDate')
     .optional({ values: 'falsy' })
-    .matches(WORK_DATE_REGEX)
-    .withMessage('endDate must be in YYYY-MM-DD format'),
+    .custom((value) => isValidWorkDate(value))
+    .withMessage('endDate must be a valid calendar date in YYYY-MM-DD format'),
 ];
 
 module.exports = {

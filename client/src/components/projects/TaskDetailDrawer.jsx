@@ -100,7 +100,7 @@ export default function TaskDetailDrawer({
   const canEditMeta = Boolean(task?.canEdit && isPrivilegedRole);
   const canChangeStatus = Boolean(
     (task?.canEdit && isPrivilegedRole) ||
-      (currentUser?.role === ROLES.EMPLOYEE && isAssignee)
+      (currentUser?.role === ROLES.EMPLOYEE && isAssignee && task?.status !== 'done')
   );
   const allowedStatuses =
     currentUser?.role === ROLES.EMPLOYEE ? EMPLOYEE_STATUSES : ALL_STATUSES;
@@ -317,7 +317,7 @@ export default function TaskDetailDrawer({
               )}
 
               {/* Status transition bar */}
-              {canChangeStatus && (
+              {canChangeStatus ? (
                 <div className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -368,7 +368,14 @@ export default function TaskDetailDrawer({
                     ))}
                   </div>
                 </div>
-              )}
+              ) : currentUser?.role === ROLES.EMPLOYEE &&
+                isAssignee &&
+                task?.status === 'done' ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-800">
+                  This task is marked <strong>Done</strong>. Completed tasks can
+                  only be reopened by a Manager or Admin.
+                </div>
+              ) : null}
 
               {/* Comments Section */}
               <div>

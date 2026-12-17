@@ -55,7 +55,7 @@ export default function SystemStatusPage() {
             </div>
           </div>
 
-          <StatusBadge variant="brand">Phase 2 Foundation</StatusBadge>
+          <StatusBadge variant="brand">WorkBoard v1.0</StatusBadge>
         </div>
       </header>
 

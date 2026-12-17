@@ -49,6 +49,36 @@ const getCompanyWorkDate = (
   timeZone = env.COMPANY_TIMEZONE
 ) => getZonedParts(date, timeZone).workDate;
 
+const WORK_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Validates whether a string is a real YYYY-MM-DD calendar date.
+ */
+const isValidWorkDate = (value) => {
+  if (typeof value !== 'string' || !WORK_DATE_REGEX.test(value.trim())) {
+    return false;
+  }
+  const [y, m, d] = value.trim().split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  return (
+    utc.getUTCFullYear() === y &&
+    utc.getUTCMonth() === m - 1 &&
+    utc.getUTCDate() === d
+  );
+};
+
+/**
+ * Returns midnight UTC Date matching the current company-timezone calendar date.
+ */
+const getCompanyTodayUtcStart = (
+  date = new Date(),
+  timeZone = env.COMPANY_TIMEZONE
+) => {
+  const workDate = getCompanyWorkDate(date, timeZone);
+  const [y, m, d] = workDate.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+};
+
 /**
  * Converts HH:MM cutoff string (e.g. '09:30') to total minutes since midnight.
  */
@@ -78,6 +108,8 @@ const evaluateAttendanceStatus = (
 module.exports = {
   getZonedParts,
   getCompanyWorkDate,
+  isValidWorkDate,
+  getCompanyTodayUtcStart,
   parseCutoffMinutes,
   evaluateAttendanceStatus,
 };

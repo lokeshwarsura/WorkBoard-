@@ -163,7 +163,7 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 - **`POST /api/departments`** — Creates department (`code` uppercase unique, `name` case-insensitive unique). Returns `201`, `409 DUPLICATE_DEPARTMENT_NAME` / `DUPLICATE_DEPARTMENT_CODE`.
 - **`PATCH /api/departments/:id`** — Updates department details and validates `departmentHead` is an active employee.
 - **`PATCH /api/departments/:id/status`** — `{ "isActive": boolean }`. Blocks deactivation with `409 DEPARTMENT_HAS_ACTIVE_EMPLOYEES` if active employees remain assigned.
-- **`DELETE /api/departments/:id`** — Blocks deletion with `409 DEPARTMENT_HAS_EMPLOYEES` if any employees reference the department.
+- **`DELETE /api/departments/:id`** — Blocks deletion with `409 DEPARTMENT_HAS_EMPLOYEES` if employees reference it, or `409 DEPARTMENT_HAS_PROJECTS` if any projects reference the department.
 
 ---
 
@@ -180,10 +180,10 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 - **`GET /api/employees`** — Paginated directory supporting `?search=` (name, email, employeeId, designation), `?department=`, `?employmentStatus=`, `?employmentType=`, `?scope=team`, `?sortBy=joiningDate|firstName|employeeId`, `?sortOrder=asc|desc`.
 - **`GET /api/employees/me`** — Returns the authenticated caller's complete linked Employee profile (`404 EMPLOYEE_PROFILE_NOT_FOUND` if unlinked).
 - **`GET /api/employees/:id`** — Role-scoped employee profile (`400 INVALID_ID`, `404 EMPLOYEE_NOT_FOUND`).
-- **`POST /api/employees`** — Atomically creates `User` (defaulting strictly to `employee` role, rejecting HR elevation with `403 PRIVILEGE_ESCALATION`) and `Employee` inside a MongoDB ACID transaction (`201`). Validates active `department` and `reportingManager`, never returning `password` or `passwordHash`.
+- **`POST /api/employees`** — Atomically creates `User` (defaulting strictly to `employee` role, rejecting HR elevation with `403 PRIVILEGE_ESCALATION`) and `Employee` inside a MongoDB ACID transaction (`201`). Validates active `department`, `reportingManager`, and safe `http(s)`/`/` `profileImage` URLs, never returning `password` or `passwordHash`.
 - **`PATCH /api/employees/:id`** — Updates employee fields inside a transaction, prevents circular `reportingManager` hierarchies (`400 CIRCULAR_REPORTING_HIERARCHY`), and synchronizes `User.name` / `User.email`. Blocks changing `role` or `password` (`403`).
-- **`PATCH /api/employees/:id/status`** — `{ "employmentStatus": "active" | "inactive" | "terminated" }`. Atomically syncs `User.isActive` and increments `User.tokenVersion` to immediately revoke sessions for inactive/terminated employees.
-- **`DELETE /api/employees/:id`** — Blocks `409 EMPLOYEE_IS_DEPARTMENT_HEAD` / `EMPLOYEE_HAS_DIRECT_REPORTS`; when unreferenced, deletes both `Employee` and linked `User` inside a transaction.
+- **`PATCH /api/employees/:id/status`** — `{ "employmentStatus": "active" | "inactive" | "terminated" }`. Atomically syncs `User.isActive`, increments `User.tokenVersion` to immediately revoke sessions, and deactivates active `ProjectMember` rows for inactive/terminated employees.
+- **`DELETE /api/employees/:id`** — Blocks `409 EMPLOYEE_IS_DEPARTMENT_HEAD`, `EMPLOYEE_HAS_DIRECT_REPORTS`, or `EMPLOYEE_HAS_REFERENCES` (projects, memberships, tasks, attendance, leaves, comments, activity history); when unreferenced, deletes both `Employee` and linked `User` inside a transaction.
 
 ---
 
@@ -199,7 +199,7 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 - **`POST /api/attendance/check-in`** *(Auth + `X-CSRF-Token`)* — Optional body `{ "notes": "..." }`. Marks `present` (`<= 09:30` local company time) or `late` (`> 09:30`). Returns `201`, `409 ALREADY_CHECKED_IN`, or `403 EMPLOYEE_NOT_ACTIVE`.
 - **`POST /api/attendance/check-out`** *(Auth + `X-CSRF-Token`)* — Optional body `{ "notes": "..." }`. Closes today's open check-in and computes `workDurationMinutes`. Returns `200`, `400 NOT_CHECKED_IN`, or `409 ALREADY_CHECKED_OUT`.
 - **`GET /api/attendance/me/today`** *(Auth)* — Returns `{ workDate, timezone, lateCutoff, hasEmployeeProfile, attendance }` for the authenticated caller.
-- **`GET /api/attendance/me`** *(Auth)* — Paginated personal attendance history supporting `?startDate=YYYY-MM-DD`, `?endDate=YYYY-MM-DD`, `?status=present|late|half_day`, `?sortBy=`, `?sortOrder=`.
+- **`GET /api/attendance/me`** *(Auth)* — Paginated personal attendance history supporting valid calendar dates `?startDate=YYYY-MM-DD`, `?endDate=YYYY-MM-DD`, `?status=present|late|half_day`, `?sortBy=`, `?sortOrder=`.
 - **`GET /api/attendance`** *(Admin, HR, Manager)* — Organization-wide (`Admin`/`HR`) or direct-report scoped (`Manager`) attendance history supporting `?department=`, `?employee=`, `?startDate=`, `?endDate=`, `?status=`, `?page=`, `?limit=`. Passing a non-report `?employee=` as `Manager` returns `403 FORBIDDEN`.
 - **`GET /api/attendance/:id`** *(Admin, HR, Self, Direct-Report Manager)* — Fetches a single record (`400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 ATTENDANCE_NOT_FOUND`).
 
@@ -255,7 +255,7 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 - **Project Membership Requirement:** Task `assignee` (when set) must be an `active` employee and an active `ProjectMember` of `project` (`400 ASSIGNEE_NOT_PROJECT_MEMBER`).
 - **Workload Enforcement:** Active tasks (`status !== "done"`) count toward `Employee.workloadLimit` (default `5`). Assigning an additional open task beyond `workloadLimit` returns `409 WORKLOAD_LIMIT_EXCEEDED`.
 - **Non-Blocking Leave Conflict Warning:** If an assignee has an `approved` leave overlapping `dueDate` (or today if no due date), task creation/update still succeeds and returns `warnings: [{ code: "LEAVE_CONFLICT", message, leave }]`.
-- **Kanban Transitions & `completedAt`:** Employees may move only their own assigned tasks across `todo`, `in_progress`, and `in_review` (`done` rejected with `403 TASK_COMPLETION_FORBIDDEN`). Authorized project `Manager`s or `Admin`s may mark tasks `done` (automatically setting `completedAt` and clearing it if reopened) and recalculating `Project.progress` (`0–100%`) atomically.
+- **Kanban Transitions & `completedAt`:** Employees may move only their own assigned non-completed tasks across `todo`, `in_progress`, and `in_review` (`done` transitions and reopening `done` tasks rejected with `403 TASK_COMPLETION_FORBIDDEN`). Authorized project `Manager`s or `Admin`s may mark tasks `done` (automatically setting `completedAt` and clearing it if reopened) and recalculating `Project.progress` (`0–100%`) atomically. Task mutations on `cancelled` projects are blocked (`400 PROJECT_CANCELLED`). Overdue flags (`isOverdue` and `?overdue=true`) align with `Asia/Kolkata` workday boundaries.
 
 ### Endpoints
 
@@ -275,7 +275,7 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 
 ### Timezone, Date Validation & Scoping Rules
 - **Timezone (`COMPANY_TIMEZONE`):** All daily attendance windows, "today" leave overlaps, overdue project/task cutoffs (`< todayUtc`), and report boundaries evaluate in `Asia/Kolkata`.
-- **Date Range Filter (`?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`):** Optional bounds defaulting to a 7-day rolling window ending on today's company workDate. Rejects malformed dates (`400 VALIDATION_ERROR`), inverted ranges (`startDate > endDate`, `400 INVALID_DATE_RANGE`), and windows exceeding `366` days (`400 INVALID_DATE_RANGE`).
+- **Date Range Filter (`?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`):** Optional bounds defaulting to a 7-day rolling window ending on today's company workDate. Rejects malformed or invalid calendar dates (`400 VALIDATION_ERROR`), inverted ranges (`startDate > endDate`, `400 INVALID_DATE_RANGE`), and windows exceeding `366` days (`400 INVALID_DATE_RANGE`).
 - **Role Scoping:**
   - `Admin` & `HR` -> `scope: "organization"` across the entire company.
   - `Manager` -> `scope: "team"`, strictly bounded to employees where `reportingManager` equals the manager's `Employee._id` plus projects where the manager is `owner` or an active `ProjectMember`.

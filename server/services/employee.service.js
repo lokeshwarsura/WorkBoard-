@@ -2,6 +2,13 @@ const mongoose = require('mongoose');
 const Employee = require('../models/Employee.model');
 const Department = require('../models/Department.model');
 const User = require('../models/User.model');
+const Attendance = require('../models/Attendance.model');
+const LeaveRequest = require('../models/LeaveRequest.model');
+const Project = require('../models/Project.model');
+const ProjectMember = require('../models/ProjectMember.model');
+const Task = require('../models/Task.model');
+const Comment = require('../models/Comment.model');
+const ActivityLog = require('../models/ActivityLog.model');
 const AppError = require('../utils/AppError');
 const { runInTransaction } = require('../utils/transaction.utils');
 const { hashPassword, normalizeEmail } = require('./auth.service');
@@ -255,7 +262,13 @@ const listEmployees = async ({
   }
 
   if (!isPrivileged) {
-    if (scope === 'team' && actor?.role === ROLES.MANAGER && actor?.employee) {
+    if (scope === 'team' && actor?.role === ROLES.MANAGER) {
+      if (!actor?.employee) {
+        return {
+          employees: [],
+          meta: { page: safePage, limit: safeLimit, total: 0, totalPages: 1 },
+        };
+      }
       filter.reportingManager = actor.employee;
     }
     // Non-privileged directory excludes terminated employees
@@ -690,6 +703,14 @@ const updateEmployeeStatus = async ({
       }
       await linkedUser.save({ session });
     }
+
+    if (employmentStatus !== EMPLOYMENT_STATUS.ACTIVE) {
+      await ProjectMember.updateMany(
+        { employee: employee._id, isActive: true },
+        { $set: { isActive: false } },
+        { session }
+      );
+    }
   });
 
   return getEmployeeById({ actor, employeeId });
@@ -721,9 +742,28 @@ const deleteEmployee = async ({ actor, employeeId }) => {
       );
     }
 
-    const [headedDept, directReport] = await Promise.all([
+    const [
+      headedDept,
+      directReport,
+      ownedProject,
+      projectMembership,
+      linkedTask,
+      attendanceRecord,
+      leaveRecord,
+      commentRecord,
+      activityRecord,
+    ] = await Promise.all([
       Department.findOne({ departmentHead: employee._id }).session(session),
       Employee.findOne({ reportingManager: employee._id }).session(session),
+      Project.exists({ owner: employee._id }).session(session),
+      ProjectMember.exists({ employee: employee._id }).session(session),
+      Task.exists({
+        $or: [{ assignee: employee._id }, { reporter: employee._id }],
+      }).session(session),
+      Attendance.exists({ employee: employee._id }).session(session),
+      LeaveRequest.exists({ employee: employee._id }).session(session),
+      Comment.exists({ author: employee._id }).session(session),
+      ActivityLog.exists({ actor: employee._id }).session(session),
     ]);
 
     if (headedDept) {
@@ -739,6 +779,22 @@ const deleteEmployee = async ({ actor, employeeId }) => {
         'Cannot delete employee while other employees report to them. Reassign reporting manager or deactivate instead.',
         409,
         'EMPLOYEE_HAS_DIRECT_REPORTS'
+      );
+    }
+
+    if (
+      ownedProject ||
+      projectMembership ||
+      linkedTask ||
+      attendanceRecord ||
+      leaveRecord ||
+      commentRecord ||
+      activityRecord
+    ) {
+      throw new AppError(
+        'Cannot delete employee with linked projects, tasks, attendance, leaves, or activity history. Deactivate or mark terminated instead.',
+        409,
+        'EMPLOYEE_HAS_REFERENCES'
       );
     }
 

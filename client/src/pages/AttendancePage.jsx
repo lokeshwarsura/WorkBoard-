@@ -119,7 +119,15 @@ export default function AttendancePage() {
         setRecords(res.data || []);
         setMeta(res.meta || { page: 1, totalPages: 1, total: 0 });
       } catch (err) {
-        setError(err.message || 'Failed to load attendance records');
+        if (
+          err.errorCode === 'EMPLOYEE_PROFILE_REQUIRED' &&
+          canViewTeamTab &&
+          activeTab === 'my'
+        ) {
+          setActiveTab('team');
+        } else {
+          setError(err.message || 'Failed to load attendance records');
+        }
       } finally {
         setLoadingList(false);
       }

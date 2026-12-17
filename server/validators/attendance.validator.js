@@ -1,8 +1,8 @@
 const { body, param, query } = require('express-validator');
 const { ATTENDANCE_STATUS } = require('../config/constants');
+const { isValidWorkDate } = require('../utils/timezone');
 
 const ATTENDANCE_STATUS_LIST = Object.values(ATTENDANCE_STATUS);
-const WORK_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 const attendanceIdParamValidator = [
   param('id').isMongoId().withMessage('Invalid attendance ID format'),
@@ -29,12 +29,12 @@ const attendanceListQueryValidator = [
     .withMessage('Limit must be between 1 and 100'),
   query('startDate')
     .optional({ values: 'falsy' })
-    .matches(WORK_DATE_REGEX)
-    .withMessage('startDate must be in YYYY-MM-DD format'),
+    .custom((value) => isValidWorkDate(value))
+    .withMessage('startDate must be a valid calendar date in YYYY-MM-DD format'),
   query('endDate')
     .optional({ values: 'falsy' })
-    .matches(WORK_DATE_REGEX)
-    .withMessage('endDate must be in YYYY-MM-DD format'),
+    .custom((value) => isValidWorkDate(value))
+    .withMessage('endDate must be a valid calendar date in YYYY-MM-DD format'),
   query('status')
     .optional({ values: 'falsy' })
     .isIn(ATTENDANCE_STATUS_LIST)

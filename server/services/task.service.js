@@ -7,6 +7,7 @@ const ActivityLog = require('../models/ActivityLog.model');
 const Employee = require('../models/Employee.model');
 const AppError = require('../utils/AppError');
 const { runInTransaction } = require('../utils/transaction.utils');
+const { getCompanyTodayUtcStart } = require('../utils/timezone');
 const notificationService = require('./notification.service');
 const {
   getEmployeeWorkload,
@@ -64,10 +65,7 @@ const formatTask = (doc, extras = {}) => {
     typeof doc.toObject === 'function' ? doc.toObject({ virtuals: true }) : doc;
   const proj = obj.project;
 
-  const now = new Date();
-  const todayUtcStart = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  );
+  const todayUtcStart = getCompanyTodayUtcStart();
   const isOverdue = Boolean(
     obj.dueDate &&
       obj.status !== TASK_STATUS.DONE &&
@@ -358,7 +356,13 @@ const listTasks = async ({
     filter.project = { $in: accessibleProjectIds };
   }
 
-  if (scope === 'my' && actorEmployee) {
+  if (scope === 'my') {
+    if (!actorEmployee) {
+      return {
+        tasks: [],
+        meta: { page: safePage, limit: safeLimit, total: 0, totalPages: 1 },
+      };
+    }
     filter.assignee = actorEmployee._id;
   } else if (assignee) {
     if (!mongoose.Types.ObjectId.isValid(assignee)) {
@@ -378,10 +382,7 @@ const listTasks = async ({
     filter.priority = String(priority).trim().toLowerCase();
   }
 
-  const now = new Date();
-  const todayUtc = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  );
+  const todayUtc = getCompanyTodayUtcStart();
 
   if (overdue === 'true' || overdue === true) {
     filter.dueDate = { $lt: todayUtc };
@@ -440,6 +441,9 @@ const getTaskById = async ({ actor, taskId }) => {
   const task = await populateTaskQuery(Task.findById(taskId));
   if (!task) {
     throw new AppError('Task not found', 404, 'TASK_NOT_FOUND');
+  }
+  if (!task.project || !task.project._id) {
+    throw new AppError('Associated project not found', 404, 'PROJECT_NOT_FOUND');
   }
 
   const perms = await getProjectPermissionsForActor({
@@ -641,6 +645,13 @@ const updateTask = async ({ actor, taskId, payload }) => {
         'Forbidden: you do not have permission to edit tasks in this project',
         403,
         'FORBIDDEN'
+      );
+    }
+    if (perms.project.status === PROJECT_STATUS.CANCELLED) {
+      throw new AppError(
+        'Cannot update tasks inside a cancelled project',
+        400,
+        'PROJECT_CANCELLED'
       );
     }
 
@@ -855,6 +866,14 @@ const updateTaskStatus = async ({
       );
     }
 
+    if (perms.project.status === PROJECT_STATUS.CANCELLED) {
+      throw new AppError(
+        'Cannot update task status inside a cancelled project',
+        400,
+        'PROJECT_CANCELLED'
+      );
+    }
+
     if (actor?.role === ROLES.EMPLOYEE) {
       const isAssignee = Boolean(
         perms.actorEmpId &&
@@ -867,6 +886,14 @@ const updateTaskStatus = async ({
           'Forbidden: employees can only update statuses on tasks assigned to them within their project',
           403,
           'FORBIDDEN'
+        );
+      }
+
+      if (task.status === TASK_STATUS.DONE) {
+        throw new AppError(
+          'Forbidden: completed tasks can only be reopened by a Manager or Admin',
+          403,
+          'TASK_COMPLETION_FORBIDDEN'
         );
       }
 
