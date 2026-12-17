@@ -51,6 +51,15 @@ This document records genuine development activities performed using the **Code0
 - **Independent Verification:** _Pending._
 - **Final Outcome:** _Pending._
 
+### Activity #5 – Phase 7 Analytics Pipelines & Role-Based Dashboard Review *(Pending Execution)*
+- **Phase / Branch:** Phase 7 (`main`)
+- **Objective:** Independently review Phase 7 MongoDB aggregation pipelines, `Asia/Kolkata` date window normalization, strict Manager/Employee data isolation, Recharts chart components, and automated analytics tests.
+- **Suggested Prompt to Submit in Code0:**
+  > Review `server/services/analytics.service.js`, `server/controllers/analytics.controller.js`, `server/routes/dashboard.routes.js`, `server/routes/analytics.routes.js`, `client/src/components/analytics/AnalyticsCharts.jsx`, `client/src/pages/DashboardPage.jsx`, and `client/src/pages/ReportsPage.jsx`. Check for: (1) MongoDB `$lookup` collection name mismatches or unbounded queries, (2) Manager direct-report or Employee personal-scope data leakage across endpoints, (3) `Asia/Kolkata` timezone / inverted date-range edge cases in `resolveDateWindow`, (4) frontend empty/error/loading states and role guards on `/reports`, and (5) missing test coverage in `server/tests/analytics.integration.test.js` and `client/src/tests/analytics-dashboard.ui.test.jsx`. Provide concrete findings with file and line references.
+- **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
+- **Independent Verification:** _Pending._
+- **Final Outcome:** _Pending._
+
 ---
 
 ## Activity Template (For Subsequent Activities #2–#5)

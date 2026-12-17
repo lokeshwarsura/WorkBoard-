@@ -61,6 +61,7 @@ const activityLogSchema = new mongoose.Schema(
 
 activityLogSchema.index({ project: 1, createdAt: -1 });
 activityLogSchema.index({ task: 1, createdAt: -1 });
+activityLogSchema.index({ createdAt: -1 });
 
 const ActivityLog = mongoose.model('ActivityLog', activityLogSchema);
 

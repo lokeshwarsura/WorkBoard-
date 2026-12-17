@@ -151,6 +151,32 @@ This document records verified test executions, build outputs, live environment 
 - **Live Vite-Proxied API Verification (`http://localhost:5175/api` -> `http://localhost:5000/api` -> Atlas `workboard`):** Verified `GET /api/health` (`connected`, `replicaSet: true`), project creation + lead auto-membership, status transition (`planning -> active`), approved-leave overlap detection (`hasLeaveConflict: true`, non-blocking `LEAVE_CONFLICT` task warning), Employee `in_review` transition + `done` block (`403`), comment submission, Manager `done` completion (`projectProgress: 100`, `completedAt` set), `ActivityLog` trail (`8` events), HR create block (`403`), and `0` secret leaks in logs. Temporary smoke data was removed cleanly afterward.
 
 ### 6. Pending Manual Actions & Known Limitations
-- **Pending Manual Action — Code0 VS Code Activities #1–#4:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
-- **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/projects`, `/projects/my`, `/projects/:id`, `/tasks`, and `/kanban` across all four roles in Chrome.
-- **Phase Scope Boundaries:** Organization Analytics & Reports (`/reports`) and Account Settings (`/settings`) remain scoped placeholders for Phases 7–8.
+- **Pending Manual Action — Code0 VS Code Activities #1–#5:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
+- **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/projects`, `/projects/my`, `/projects/:id`, `/tasks`, `/kanban`, `/dashboard`, and `/reports` across all four roles in Chrome.
+- **Phase Scope Boundaries:** Account Settings (`/settings`) remains a deferred placeholder outside Phase 7 scope.
+
+---
+
+## Phase 7: Role-Based Dashboards & Analytics
+
+**Verification Status:** Backend Aggregation APIs, RBAC Scoping, Recharts UI, Regression Suites, Production Build & Live Atlas Verification Passed
+
+### 1. Implemented Analytics Modules & Metrics
+- **Indexes:** Added descending `createdAt` index in `server/models/ActivityLog.model.js` to keep recent activity queries indexed.
+- **Aggregation Service (`server/services/analytics.service.js`):** Implemented `resolveDateWindow`, `aggregateEmployeeMetrics`, `aggregateAttendanceMetrics`, `aggregateLeaveMetrics`, `aggregateProjectMetrics`, `aggregateTaskMetrics`, `aggregateWorkloadMetrics`, `getDashboardOverview`, and `getReportsData` using MongoDB aggregation pipelines evaluated in `Asia/Kolkata`.
+- **Validated Date Filters (`server/validators/analytics.validator.js`):** Validates optional `startDate`/`endDate` (`YYYY-MM-DD`), rejects `startDate > endDate` (`400 INVALID_DATE_RANGE`), and caps window length at `366` days (`400 INVALID_DATE_RANGE`).
+- **Role-Based Dashboards & Endpoints:**
+  - `GET /api/dashboard/overview` returns `organization` metrics for `Admin`/`HR`, `team` metrics scoped to direct reports and owned/member projects for `Manager`, and `personal` metrics (today check-in/out status, attendance summary, leave balances/requests, upcoming task deadlines, assigned projects, and personal workload utilization) for `Employee`.
+  - `GET /api/analytics/reports`, `/workforce`, `/attendance`, `/leaves`, `/projects`, `/workload` require `Admin`, `HR`, or `Manager` (`403 FORBIDDEN` for `Employee`).
+- **Recharts Frontend Visualizations (`client/`):**
+  - Installed `recharts` in `client/package.json` and created `AnalyticsCharts.jsx` (`DepartmentDistributionChart`, `AttendanceTrendChart`, `LeaveTypeChart`, `ProjectStatusChart`, `TaskBreakdownChart`, `WorkloadBarChart`), `KpiStatCard.jsx`, `DashboardSections.jsx`, upgraded role-aware `DashboardPage.jsx`, and full `ReportsPage.jsx` at `/reports`.
+
+### 2. Automated Verification & Live Atlas Smoke Checks
+- **Backend Regression & Analytics Tests (`npm --prefix server test`):** `9` suites, `67` tests passed against isolated Atlas `_test` database (`analytics.integration.test.js` covers empty datasets, organization totals, strict Manager direct-report scoping, Employee personal scoping + `/api/analytics/*` `403`, `Asia/Kolkata` UTC-midnight rollover, and invalid date-range rejections).
+- **Frontend Regression & Analytics UI Tests (`npm --prefix client test`):** `5` test files, `21` tests passed (`analytics-dashboard.ui.test.jsx` verifies Admin org dashboard, Manager team view, Employee personal view + `/reports` 403 restriction, and Reports Recharts + date filter + API retry state).
+- **Frontend Production Build (`npm --prefix client run build`):** Passed (`2307` modules transformed in `3.70s`; emits Vite single-chunk `>500 kB` advisory due to unsplit Recharts bundle).
+- **Live MongoDB Atlas Verification:** Verified `GET /api/health` (`200`, `database.status: connected`, `name: workboard`), CORS header for `http://localhost:5175`, all 4 demo accounts (`admin`, `hr` -> `organization`, `manager` -> `team`, `employee` -> `personal`), `/api/analytics/reports` (`200` for Admin/HR/Manager, `403` for Employee), all 5 `/api/analytics/*` sub-routes (`200`), `400` on invalid date range, regression GET checks on `/departments`, `/employees`, `/attendance/me/today`, `/leaves/balances`, `/projects`, `/tasks`, and `0` secrets leaked in server logs.
+
+### 3. Pending Manual Actions
+- **Code0 Activity #5 (`docs/CODE0_USAGE.md`):** Prompt authored and awaiting developer execution in VS Code Code0 extension.
+- **Chrome Visual Inspection:** Manually browse `/dashboard` and `/reports` with live seeded or sample operational data across all four demo accounts.

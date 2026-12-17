@@ -271,4 +271,22 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 
 ---
 
-_Additional endpoint groups (`/api/notifications`, `/api/dashboard`, `/api/analytics`) will be documented incrementally as Phases 7–8 are implemented and verified._
+## 9. Role-Based Dashboards & Analytics (`/api/dashboard`, `/api/analytics`)
+
+### Timezone, Date Validation & Scoping Rules
+- **Timezone (`COMPANY_TIMEZONE`):** All daily attendance windows, "today" leave overlaps, overdue project/task cutoffs (`< todayUtc`), and report boundaries evaluate in `Asia/Kolkata`.
+- **Date Range Filter (`?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`):** Optional bounds defaulting to a 7-day rolling window ending on today's company workDate. Rejects malformed dates (`400 VALIDATION_ERROR`), inverted ranges (`startDate > endDate`, `400 INVALID_DATE_RANGE`), and windows exceeding `366` days (`400 INVALID_DATE_RANGE`).
+- **Role Scoping:**
+  - `Admin` & `HR` -> `scope: "organization"` across the entire company.
+  - `Manager` -> `scope: "team"`, strictly bounded to employees where `reportingManager` equals the manager's `Employee._id` plus projects where the manager is `owner` or an active `ProjectMember`.
+  - `Employee` -> `scope: "personal"` on `/api/dashboard/overview`, showing only their own attendance, leave balances/requests, assigned tasks, and member projects. All `/api/analytics/*` routes return `403 FORBIDDEN` for `Employee`.
+
+### Endpoints
+
+- **`GET /api/dashboard/overview`** *(Authenticated: Admin, HR, Manager, Employee)* — Returns the role-scoped KPI summary, breakdowns, workload metrics, upcoming deadlines/project progress, and recent `ActivityLog` items computed via MongoDB aggregation pipelines. Supports `?startDate=&endDate=`.
+- **`GET /api/analytics/reports`** *(Admin, HR, Manager)* — Returns full role-scoped aggregation payload (`scope`, `dateRange`, `employees`, `attendance`, `leaves`, `projects`, `tasks`, `workload`, `recentActivity`) powering the `/reports` Recharts visualizations.
+- **`GET /api/analytics/workforce`** *(Admin, HR, Manager)* — Returns `{ scope, employees }` (totals, `byDepartment`, `byEmploymentType`).
+- **`GET /api/analytics/attendance`** *(Admin, HR, Manager)* — Returns `{ scope, dateRange, attendance }` (today's present/late/checked-out/not-checked-in counts, percentage, daily `trends`).
+- **`GET /api/analytics/leaves`** *(Admin, HR, Manager)* — Returns `{ scope, dateRange, leaves }` (`pendingRequests`, `onLeaveToday`, `byStatus`, `byType`).
+- **`GET /api/analytics/projects`** *(Admin, HR, Manager)* — Returns `{ scope, projects, tasks }` (active/completed/overdue counts, `averageProgress`, `byStatus`, `byPriority`).
+- **`GET /api/analytics/workload`** *(Admin, HR, Manager)* — Returns `{ scope, workload }` (top active employees ranked by `totalActiveTasks`, `highUrgentTasks`, `overdueTasks`, `utilizationPct`, `atOrOverLimit`, and today's attendance/leave availability).

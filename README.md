@@ -51,7 +51,7 @@ Express 4 API (server/)
 
 ## Technology Stack
 
-- **Frontend:** React.js 18, Vite 7, JavaScript, Tailwind CSS 3, React Router DOM 7, Axios, Lucide React
+- **Frontend:** React.js 18, Vite 7, JavaScript, Tailwind CSS 3, React Router DOM 7, Axios, Lucide React, Recharts
 - **Backend:** Node.js, Express.js 4, Mongoose ODM 8, JSON Web Tokens (`jsonwebtoken`), `bcryptjs`, `cookie-parser`, Helmet, CORS, Express Rate Limit, Express Validator, `express-mongo-sanitize`
 - **Database:** MongoDB Atlas (replica set enabled)
 - **Testing:** Jest, Supertest, Vitest, React Testing Library
@@ -149,24 +149,31 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - [x] **Phase 4:** Employee & Department Management
 - [x] **Phase 5:** Attendance & Leave Management
 - [x] **Phase 6:** Project, Membership, Task & Kanban Management
-- [ ] **Phase 7:** Extended Sprint / Notification Enhancements
-- [ ] **Phase 8:** Unified Dashboard & Analytics
-- [ ] **Phase 9:** Frontend Polish & Responsive Design
-- [ ] **Phase 10:** Testing, Security Review & Documentation
-- [ ] **Phase 11:** GitHub Preparation & Deployment
+- [x] **Phase 7:** Role-Based Dashboards & Analytics (Recharts + Aggregation Pipelines)
+- [ ] **Phase 8:** Extended Polish, Notifications & Account Settings
 
 ---
 
 ## Code0 AI-Assisted Development & Known Limitations
 
-- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3, Phase 4, Phase 5, and Phase 6 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
-- **Known Current Limitations (Phase 6 Scope):**
-  - Analytics & Reports (`/reports`) and Account Settings (`/settings`) render scoped Phase 7–8 placeholders until their respective phases are implemented.
+- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3, Phase 4, Phase 5, Phase 6, and Phase 7 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
+- **Known Current Limitations (Phase 7 Scope):**
+  - Account Settings (`/settings`) remains a scoped placeholder outside Phase 7 scope.
   - Password reset / forgot-password email delivery is deferred outside the MVP scope.
   - Default annual leave quotas (`annual: 18`, `sick: 10`, `casual: 8`) are configured globally via `DEFAULT_LEAVE_QUOTAS` without custom per-employee accrual schedules.
+  - Recharts increases the single Vite production bundle chunk (`>500 kB` advisory without manual Rollup chunk splitting).
+  - Live Chrome UI inspection across all four demo accounts and Code0 Activity #5 remain pending manual execution.
   - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.
 
 ---
+
+## Phase 7: Role-Based Dashboards & Analytics
+
+- **Role-Scoped Overview (`/dashboard` & `GET /api/dashboard/overview`):**
+  - **Admin / HR (`organization` scope):** Organization-wide headcount & department distribution, today's attendance KPIs & daily trend in `Asia/Kolkata`, leave request summary, active/completed/overdue projects, task breakdown, overloaded employee watch, and recent activity.
+  - **Manager (`team` scope):** Metrics strictly filtered to `reportingManager`-linked direct reports and owned/member projects (attendance, pending leaves awaiting review, team workload, project progress, and team activity).
+  - **Employee (`personal` scope):** Today's check-in/check-out summary, personal attendance history stats, annual/sick/casual/unpaid leave balances & recent requests, assigned project progress, personal `workloadLimit` utilization, and upcoming task deadlines.
+- **Analytics & Reports (`/reports` & `GET /api/analytics/*`):** Accessible to `Admin`, `HR`, and `Manager` only (`403` for `Employee`). Renders six interactive **Recharts** visualizations (`DepartmentDistributionChart`, `AttendanceTrendChart`, `LeaveTypeChart`, `ProjectStatusChart`, `TaskBreakdownChart`, `WorkloadBarChart`) backed by MongoDB aggregation pipelines with `YYYY-MM-DD` date-range filtering (up to `366` days).
 
 ## Documentation Links
 

@@ -17,6 +17,7 @@ import ProjectsPage from './pages/ProjectsPage';
 import ProjectDetailPage from './pages/ProjectDetailPage';
 import TasksPage from './pages/TasksPage';
 import KanbanPage from './pages/KanbanPage';
+import ReportsPage from './pages/ReportsPage';
 import ProfilePage from './pages/ProfilePage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage';
@@ -50,16 +51,7 @@ export default function App() {
                 }
               >
                 <Route path="/projects" element={<ProjectsPage myOnly={false} />} />
-                <Route
-                  path="/reports"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Analytics & Reports"
-                      phase="Phase 8"
-                      description="Unified workforce, attendance, leave, project progress, and workload analytics."
-                    />
-                  }
-                />
+                <Route path="/reports" element={<ReportsPage />} />
               </Route>
 
               <Route path="/employees" element={<EmployeesPage />} />
