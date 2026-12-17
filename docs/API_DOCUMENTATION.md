@@ -49,8 +49,8 @@
 
 ## 1. System & Health
 
-### `GET /api/health`
-Returns runtime health, configured company timezone, late attendance cutoff, and live MongoDB connection status.
+### `GET /api/health` and `GET /api/status`
+Returns runtime health, configured company timezone, late attendance cutoff, and live MongoDB connection status. When `NODE_ENV=production`, internal database hostnames (`database.host`) and database names (`database.name`) are omitted to prevent environment leakage.
 
 - **Auth Required:** No
 - **Status Codes:**

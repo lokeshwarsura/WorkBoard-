@@ -4,6 +4,23 @@ This document records verified test executions, build outputs, live environment 
 
 ---
 
+## Phase 10 — Production Deployment Preparation & README Redesign
+
+- **Status:** `PREPARED` *(Deployment artifacts, security templates, `GET /api/status`, production bootstrap script, and redesigned `README.md` completed and verified; external Render, Vercel, and Atlas production provisioning await developer action)*
+- **Artifacts Added / Updated:**
+  - `render.yaml`: Render Free web service blueprint (`rootDir: server`, `npm install --omit=dev`, `npm start`, `healthCheckPath: /api/health`, `COOKIE_SAME_SITE=lax`).
+  - `client/vercel.json`: Vercel Hobby SPA rewrite fallback (`/(.*) -> /index.html`) and security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), ready for prepending the `/api/:path*` rewrite rule once the Render service URL is provisioned.
+  - `.env.example`, `server/.env.example`, `client/.env.example`: Complete template documentation without secrets (`workboard_prod` vs `workboard` isolation).
+  - `server/routes/index.js`, `server/controllers/health.controller.js`: Added `GET /api/status` alongside `/api/health` and redacted `database.host`/`database.name` in `NODE_ENV=production`.
+  - `server/utils/bootstrapProd.js` (`npm --prefix server run bootstrap:prod`): Transactional production account bootstrap requiring strong unique operator-supplied passwords (`>= 12` chars, rejects dev passwords, blocks accidental `*_test` database usage).
+  - `docs/DEPLOYMENT_GUIDE.md` & `README.md`: Complete deployment runbook and professionally redesigned GitHub README featuring Mermaid architecture, database schema table, verified 17-screenshot gallery, honest CodeZero status, and accurate test/deployment state.
+- **Verification Results (Post-Preparation):**
+  - **Backend Tests (`npm --prefix server test`):** **`12 passed, 12 total` suites (`81 passed, 81 total` tests)** in `75.082 s` against `workboard_test`.
+  - **Frontend Tests (`npm --prefix client test`):** **`8 passed (8)` files (`31 passed (31)` tests)** in `2.67 s`.
+  - **Frontend Production Build (`npm --prefix client run build`):** **`2310` modules transformed, built in `4.31s`, `0` warnings** (`index-*.js`: `33.57 kB`).
+
+---
+
 ## Phase 9 — End-to-End QA, Bug Fixes & Verification
 
 - **Status:** Completed (`Automated E2E + Live Chrome Responsive QA & Screenshots Verified`; CodeZero `Activities #1–#6` remain pending developer VS Code execution)

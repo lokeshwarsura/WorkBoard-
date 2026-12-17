@@ -7,6 +7,7 @@
     "start": "node server.js",
     "dev": "node ./node_modules/nodemon/bin/nodemon.js server.js",
     "seed": "node utils/seed.js",
+    "bootstrap:prod": "node utils/bootstrapProd.js",
     "test": "node ./node_modules/jest/bin/jest.js --runInBand"
   },
   "keywords": [

@@ -8,6 +8,13 @@ const { getDatabaseStatus } = require('../config/db');
 const getHealthStatus = (req, res) => {
   const database = getDatabaseStatus();
   const isHealthy = database.status === 'connected';
+  const safeDatabase = env.isProduction
+    ? {
+        status: database.status,
+        replicaSet: database.replicaSet,
+        configured: database.configured,
+      }
+    : database;
 
   return res.status(isHealthy ? 200 : 503).json({
     success: isHealthy,
@@ -21,7 +28,7 @@ const getHealthStatus = (req, res) => {
       attendanceLateCutoff: env.ATTENDANCE_LATE_CUTOFF,
       uptimeSeconds: Number(process.uptime().toFixed(2)),
       timestamp: new Date().toISOString(),
-      database,
+      database: safeDatabase,
     },
   });
 };

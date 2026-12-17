@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: workboard-api
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: server
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: COOKIE_SAME_SITE
+        value: lax
+      - key: JWT_COOKIE_NAME
+        value: wb_access_token
+      - key: CSRF_COOKIE_NAME
+        value: wb_csrf_token
+      - key: COMPANY_TIMEZONE
+        value: Asia/Kolkata
+      - key: ATTENDANCE_LATE_CUTOFF
+        value: "09:30"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CLIENT_URL
+        sync: false

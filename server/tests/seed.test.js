@@ -8,6 +8,10 @@ const Department = require('../models/Department.model');
 const Attendance = require('../models/Attendance.model');
 const LeaveRequest = require('../models/LeaveRequest.model');
 const { seedDemoUsers, DEMO_USERS } = require('../utils/seed');
+const {
+  resolveBootstrapSpecs,
+  bootstrapProductionAccounts,
+} = require('../utils/bootstrapProd');
 const { ROLES, ROLE_LIST } = require('../config/constants');
 const { hashPassword } = require('../services/auth.service');
 const {
@@ -168,5 +172,67 @@ describe('Demo Seed Script Role Integrity & Idempotency Tests', () => {
     expect(await Department.findById(customDept._id)).toBeTruthy();
     expect(await Attendance.findById(attRecord._id)).toBeTruthy();
     expect(await LeaveRequest.findById(leaveRecord._id)).toBeTruthy();
+  });
+
+  it('validates strong unique credentials and safely bootstraps isolated production accounts without dev passwords', async () => {
+    expect(() =>
+      resolveBootstrapSpecs({
+        BOOTSTRAP_ADMIN_EMAIL: 'prod-admin@example.com',
+        BOOTSTRAP_ADMIN_PASSWORD: 'WorkBoard@123',
+      })
+    ).toThrow(/known development\/demo passwords/i);
+
+    expect(() =>
+      resolveBootstrapSpecs({
+        BOOTSTRAP_ADMIN_EMAIL: 'prod-admin@example.com',
+        BOOTSTRAP_ADMIN_PASSWORD: 'Short1!',
+      })
+    ).toThrow(/12–128 characters/i);
+
+    expect(() =>
+      resolveBootstrapSpecs({
+        BOOTSTRAP_ADMIN_EMAIL: 'prod-admin@example.com',
+        BOOTSTRAP_ADMIN_PASSWORD: 'ProdAdmin!942Strong',
+        BOOTSTRAP_HR_EMAIL: 'prod-hr@example.com',
+        BOOTSTRAP_HR_PASSWORD: 'ProdAdmin!942Strong',
+      })
+    ).toThrow(/unique password/i);
+
+    await expect(
+      bootstrapProductionAccounts({
+        manageConnection: false,
+        sourceEnv: {
+          BOOTSTRAP_ADMIN_EMAIL: 'prod-admin@example.com',
+          BOOTSTRAP_ADMIN_PASSWORD: 'ProdAdmin!942Strong',
+        },
+      })
+    ).rejects.toThrow(/Refusing to run production bootstrap against test database/);
+
+    const envInput = {
+      BOOTSTRAP_ADMIN_EMAIL: 'prod-admin@example.com',
+      BOOTSTRAP_ADMIN_PASSWORD: 'ProdAdmin!942Strong',
+      BOOTSTRAP_MANAGER_EMAIL: 'prod-mgr@example.com',
+      BOOTSTRAP_MANAGER_PASSWORD: 'ProdManager!831Strong',
+      BOOTSTRAP_EMPLOYEE_EMAIL: 'prod-emp@example.com',
+      BOOTSTRAP_EMPLOYEE_PASSWORD: 'ProdEmployee!719Strong',
+    };
+
+    const firstRun = await bootstrapProductionAccounts({
+      manageConnection: false,
+      allowTestDb: true,
+      sourceEnv: envInput,
+    });
+    expect(firstRun.map((r) => [r.role, r.status])).toEqual([
+      [ROLES.ADMIN, 'created'],
+      [ROLES.MANAGER, 'created'],
+      [ROLES.EMPLOYEE, 'created'],
+    ]);
+
+    const secondRun = await bootstrapProductionAccounts({
+      manageConnection: false,
+      allowTestDb: true,
+      sourceEnv: envInput,
+    });
+    expect(secondRun.every((r) => r.status === 'already_exists')).toBe(true);
   });
 });

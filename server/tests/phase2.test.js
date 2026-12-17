@@ -7,7 +7,7 @@ const {
 const { ATTENDANCE_STATUS } = require('../config/constants');
 
 describe('Phase 2 Backend Foundation', () => {
-  describe('GET /api/health', () => {
+  describe('GET /api/health and GET /api/status', () => {
     it('returns structured health payload with security headers and company timezone config', async () => {
       const res = await request(app).get('/api/health');
 
@@ -20,6 +20,14 @@ describe('Phase 2 Backend Foundation', () => {
         attendanceLateCutoff: '09:30',
       });
       expect(res.body.data).toHaveProperty('database.status');
+    });
+
+    it('exposes GET /api/status with the same runtime health contract', async () => {
+      const res = await request(app).get('/api/status');
+
+      expect([200, 503]).toContain(res.statusCode);
+      expect(res.body).toHaveProperty('data.companyTimezone', 'Asia/Kolkata');
+      expect(res.body).toHaveProperty('data.database.status');
     });
 
     it('allows credentialed CORS for configured localhost:5175 origin and blocks untrusted origins', async () => {

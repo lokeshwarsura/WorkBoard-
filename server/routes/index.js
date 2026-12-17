@@ -14,6 +14,7 @@ const notificationRoutes = require('./notification.routes');
 const router = express.Router();
 
 router.use('/health', healthRoutes);
+router.use('/status', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/departments', departmentRoutes);
 router.use('/employees', employeeRoutes);
