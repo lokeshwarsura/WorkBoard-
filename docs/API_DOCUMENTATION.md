@@ -225,4 +225,50 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 
 ---
 
-_Additional endpoint groups (`/api/projects`, `/api/project-members`, `/api/tasks`, `/api/comments`, `/api/notifications`, `/api/dashboard`, `/api/analytics`) will be documented incrementally as Phases 6–8 are implemented and verified._
+## 7. Project & Membership Management (`/api/projects`)
+
+### Lifecycle, Membership & RBAC Rules
+- **Statuses & Priorities:** Status transitions follow `planning → active/on_hold/cancelled`, `active → planning/on_hold/completed/cancelled`, `on_hold → active/completed/cancelled`, `completed → active`, `cancelled` (terminal). Priorities: `low`, `medium`, `high`, `urgent`.
+- **Automatic Lead Membership:** Creating a project atomically creates an active `lead` record in `ProjectMembers` for the project `owner` inside a MongoDB ACID transaction and writes `PROJECT_CREATED` to `ActivityLogs`.
+- **Authorization:** `Admin` and `HR` read organization-wide projects (`HR` is read-only: `403` on mutations); `Admin` and `Manager` create/manage owned/lead projects; `Employee` reads only assigned active projects and cannot view unrelated project data.
+
+### Endpoints
+
+- **`GET /api/projects`** & **`GET /api/projects/my`** — Role-scoped project listing supporting `?search=`, `?status=`, `?priority=`, `?department=`, `?scope=my`, `?page=`, `?limit=`, `?sortBy=`, `?sortOrder=`. Includes aggregated `memberCount` and `taskStats`.
+- **`GET /api/projects/:id`** — Full project details, `taskStats` breakdown, and `canManage` flag (`403 FORBIDDEN` for non-members/unrelated managers).
+- **`POST /api/projects`** *(Admin, Manager + `X-CSRF-Token`)* — Creates a project with active `Department` & active `owner` validation (`409 DUPLICATE_PROJECT_CODE`).
+- **`PATCH /api/projects/:id`** *(Admin or Project Lead Manager + `X-CSRF-Token`)* — Updates metadata, timeline, priority, or ownership (`Admin` only for owner transfer).
+- **`PATCH /api/projects/:id/status`** *(Admin or Project Lead Manager + `X-CSRF-Token`)* — Enforces valid lifecycle transitions (`400 INVALID_STATUS_TRANSITION`).
+- **`DELETE /api/projects/:id`** *(Admin or Project Lead Manager + `X-CSRF-Token`)* — Safely deletes projects with `0` tasks; rejects non-empty projects (`409 PROJECT_HAS_TASKS`).
+- **`GET /api/projects/:id/members`** — Lists active project members enriched with live task `workload` and `onLeaveToday` / `activeLeaves` availability.
+- **`GET /api/projects/:id/assignee-insights`** *(Admin, HR, Project Lead)* — Returns assignee `workload` metrics and non-blocking `leaveConflicts` for `?employeeId=&dueDate=YYYY-MM-DD`.
+- **`POST /api/projects/:id/members`** *(Admin or Project Lead Manager + `X-CSRF-Token`)* — Adds active employee (`role`: `lead` or `member`; rejects duplicates `409` and inactive employees `400`).
+- **`DELETE /api/projects/:id/members/:employeeId`** *(Admin or Project Lead Manager + `X-CSRF-Token`)* — Protects owner/last lead (`409 CANNOT_REMOVE_PROJECT_LEAD`) and members holding active open tasks (`409 MEMBER_HAS_ACTIVE_TASKS`).
+- **`GET /api/projects/:id/activity`** — Paginated chronological `ActivityLog` history for the project.
+- **`GET /api/projects/:id/tasks`** — Paginated tasks scoped to `:id` supporting all task filters.
+
+---
+
+## 8. Task Management, Kanban & Comments (`/api/tasks`)
+
+### Workload Limit, Leave Warning & Completion Rules
+- **Project Membership Requirement:** Task `assignee` (when set) must be an `active` employee and an active `ProjectMember` of `project` (`400 ASSIGNEE_NOT_PROJECT_MEMBER`).
+- **Workload Enforcement:** Active tasks (`status !== "done"`) count toward `Employee.workloadLimit` (default `5`). Assigning an additional open task beyond `workloadLimit` returns `409 WORKLOAD_LIMIT_EXCEEDED`.
+- **Non-Blocking Leave Conflict Warning:** If an assignee has an `approved` leave overlapping `dueDate` (or today if no due date), task creation/update still succeeds and returns `warnings: [{ code: "LEAVE_CONFLICT", message, leave }]`.
+- **Kanban Transitions & `completedAt`:** Employees may move only their own assigned tasks across `todo`, `in_progress`, and `in_review` (`done` rejected with `403 TASK_COMPLETION_FORBIDDEN`). Authorized project `Manager`s or `Admin`s may mark tasks `done` (automatically setting `completedAt` and clearing it if reopened) and recalculating `Project.progress` (`0–100%`) atomically.
+
+### Endpoints
+
+- **`GET /api/tasks`** — Accessible task listing supporting `?project=`, `?assignee=`, `?status=`, `?priority=`, `?overdue=true`, `?dueBefore=`, `?dueAfter=`, `?search=`, `?scope=my`, `?page=`, `?limit=`.
+- **`GET /api/tasks/:id`** — Full task detail plus live `workload` and `warnings`.
+- **`POST /api/tasks`** *(Admin or Project Member Manager + `X-CSRF-Token`)* — Creates task, enforces member/workload rules, logs `TASK_CREATED`/`TASK_ASSIGNED`, updates project progress, and returns `{ task, workload, warnings, projectProgress }`.
+- **`PATCH /api/tasks/:id`** *(Admin or Project Member Manager + `X-CSRF-Token`)* — Edits task details, assignee, priority, due date, and hours.
+- **`PATCH /api/tasks/:id/status`** *(Admin, Project Member Manager, or Assigned Employee up to `in_review` + `X-CSRF-Token`)* — Moves Kanban status (`todo`, `in_progress`, `in_review`, `done`), manages `completedAt`, and recalculates `projectProgress`.
+- **`DELETE /api/tasks/:id`** *(Admin or Project Member Manager + `X-CSRF-Token`)* — Removes task & comments, logs `TASK_DELETED`, and updates `projectProgress`.
+- **`GET /api/tasks/:id/comments`** — Lists task comments for authorized project readers (`403` for non-members).
+- **`POST /api/tasks/:id/comments`** *(Admin or Active Project Member + `X-CSRF-Token`)* — Adds comment (`400` if blank) and appends `COMMENT_ADDED` activity log.
+- **`GET /api/tasks/:id/activity`** — Returns chronological task activity history.
+
+---
+
+_Additional endpoint groups (`/api/notifications`, `/api/dashboard`, `/api/analytics`) will be documented incrementally as Phases 7–8 are implemented and verified._

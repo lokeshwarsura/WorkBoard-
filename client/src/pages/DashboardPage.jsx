@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import {
   CalendarDays,
   CheckCircle2,
+  CheckSquare,
   Clock,
+  FolderKanban,
   LockKeyhole,
   Shield,
   Users,
@@ -16,6 +18,8 @@ import {
 } from '../utils/navigationConfig';
 import { getMyTodayAttendanceRequest } from '../services/attendanceService';
 import { getLeaveBalancesRequest } from '../services/leaveService';
+import { listMyProjectsRequest, listProjectsRequest } from '../services/projectService';
+import { listTasksRequest } from '../services/taskService';
 import {
   ATTENDANCE_STATUS_LABELS,
   ATTENDANCE_STATUS_VARIANTS,
@@ -52,6 +56,8 @@ export default function DashboardPage() {
 
   const [todayAttendance, setTodayAttendance] = useState(null);
   const [annualBalance, setAnnualBalance] = useState(null);
+  const [projectSummary, setProjectSummary] = useState(null);
+  const [taskSummary, setTaskSummary] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -69,10 +75,44 @@ export default function DashboardPage() {
       })
       .catch(() => {});
 
+    const fetchProjects =
+      user?.role === 'employee'
+        ? listMyProjectsRequest({ limit: 50 })
+        : listProjectsRequest({ limit: 50 });
+
+    fetchProjects
+      .then((res) => {
+        if (!active || !Array.isArray(res?.data)) return;
+        const list = res.data;
+        const activeCount = list.filter((p) => p.status === 'active').length;
+        setProjectSummary({
+          total: res?.meta?.total ?? list.length,
+          activeCount,
+        });
+      })
+      .catch(() => {});
+
+    listTasksRequest({
+      limit: 100,
+      scope: user?.role === 'employee' ? 'my' : undefined,
+    })
+      .then((res) => {
+        if (!active || !Array.isArray(res?.data)) return;
+        const list = res.data;
+        const openCount = list.filter((t) => t.status !== 'done').length;
+        const overdueCount = list.filter((t) => t.isOverdue).length;
+        setTaskSummary({
+          total: res?.meta?.total ?? list.length,
+          openCount,
+          overdueCount,
+        });
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.role]);
 
   return (
     <div className="space-y-6">
@@ -235,6 +275,80 @@ export default function DashboardPage() {
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
             >
               Open Leave Management →
+            </Link>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div>
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>
+                {user?.role === 'employee'
+                  ? 'My Assigned Projects'
+                  : 'Workspace Projects'}
+              </span>
+              <FolderKanban className="h-4 w-4 text-indigo-600" />
+            </div>
+            <div className="mt-3">
+              {projectSummary ? (
+                <p className="text-sm font-semibold text-slate-900">
+                  {projectSummary.total} project(s) ·{' '}
+                  {projectSummary.activeCount} active
+                </p>
+              ) : (
+                <p className="text-sm font-semibold text-slate-800">
+                  View project deliverables, members &amp; progress
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="mt-4">
+            <Link
+              to={user?.role === 'employee' ? '/projects/my' : '/projects'}
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              {user?.role === 'employee'
+                ? 'Open My Projects →'
+                : 'Open All Projects →'}
+            </Link>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div>
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>
+                {user?.role === 'employee' ? 'My Tasks & Kanban' : 'Task Overview'}
+              </span>
+              <CheckSquare className="h-4 w-4 text-indigo-600" />
+            </div>
+            <div className="mt-3">
+              {taskSummary ? (
+                <p className="text-sm font-semibold text-slate-900">
+                  {taskSummary.openCount} open task(s)
+                  {taskSummary.overdueCount > 0
+                    ? ` · ${taskSummary.overdueCount} overdue`
+                    : ''}
+                </p>
+              ) : (
+                <p className="text-sm font-semibold text-slate-800">
+                  Track status updates and Kanban columns
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="mt-4 flex items-center gap-4">
+            <Link
+              to="/tasks"
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              Task List →
+            </Link>
+            <Link
+              to="/kanban"
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              Kanban Board →
             </Link>
           </div>
         </div>

@@ -13,6 +13,10 @@ import DepartmentsPage from './pages/DepartmentsPage';
 import DepartmentDetailPage from './pages/DepartmentDetailPage';
 import AttendancePage from './pages/AttendancePage';
 import LeavesPage from './pages/LeavesPage';
+import ProjectsPage from './pages/ProjectsPage';
+import ProjectDetailPage from './pages/ProjectDetailPage';
+import TasksPage from './pages/TasksPage';
+import KanbanPage from './pages/KanbanPage';
 import ProfilePage from './pages/ProfilePage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage';
@@ -45,16 +49,7 @@ export default function App() {
                   />
                 }
               >
-                <Route
-                  path="/projects"
-                  element={
-                    <ModulePlaceholderPage
-                      title="All Projects"
-                      phase="Phase 6"
-                      description="Company-wide and managed project creation, deadlines, and team assignments."
-                    />
-                  }
-                />
+                <Route path="/projects" element={<ProjectsPage myOnly={false} />} />
                 <Route
                   path="/reports"
                   element={
@@ -73,36 +68,10 @@ export default function App() {
               <Route path="/departments/:id" element={<DepartmentDetailPage />} />
               <Route path="/attendance" element={<AttendancePage />} />
               <Route path="/leaves" element={<LeavesPage />} />
-              <Route
-                path="/projects/my"
-                element={
-                  <ModulePlaceholderPage
-                    title="My Projects"
-                    phase="Phase 6"
-                    description="Projects where you are a manager or active team member."
-                  />
-                }
-              />
-              <Route
-                path="/tasks"
-                element={
-                  <ModulePlaceholderPage
-                    title="Tasks"
-                    phase="Phase 7"
-                    description="Project task list with availability-aware assignments and workload tracking."
-                  />
-                }
-              />
-              <Route
-                path="/kanban"
-                element={
-                  <ModulePlaceholderPage
-                    title="Kanban Board"
-                    phase="Phase 7"
-                    description="Interactive task board enforcing role-based status transitions."
-                  />
-                }
-              />
+              <Route path="/projects/my" element={<ProjectsPage myOnly />} />
+              <Route path="/projects/:id" element={<ProjectDetailPage />} />
+              <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/kanban" element={<KanbanPage />} />
               <Route
                 path="/settings"
                 element={

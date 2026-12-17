@@ -119,3 +119,38 @@ This document records verified test executions, build outputs, live environment 
 - **Pending Manual Action — Code0 VS Code Activities #1, #2 & #3:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
 - **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/attendance` and `/leaves` across all four roles (`admin@workboard.io`, `hr@workboard.io`, `manager@workboard.io`, `employee@workboard.io`) in Chrome.
 - **Phase Scope Boundaries:** Projects, Tasks, Kanban, and Analytics remain scoped placeholders for Phases 6–8.
+
+---
+
+## Phase 6 — Project & Task Management
+
+### 1. Previous Phase Verification
+- Verified clean `main` synchronized with `origin/main` at `a584320` prior to Phase 6 coding.
+- Verified Phase 1–5 backend (`7/7` suites, `58/58` tests), frontend (`3/3` files, `13/13` tests), production build (`1679` modules), live MongoDB Atlas connectivity (`workboard`, `replicaSet: true`), `.gitignore` protections, and exact demo role alignment (`admin`, `hr`, `manager`, `employee`).
+- Audited the repository for unused Phase 2 constants (`PROJECT_STATUS`, `PROJECT_PRIORITIES`, `PROJECT_MEMBER_ROLES`) confirming zero Phase 1–5 dependencies before aligning them cleanly to Phase 6 specifications (`cancelled`, `urgent`, `lead` / `member`).
+
+### 2. Models & Database Relationships
+- **Project Model (`server/models/Project.model.js`):** `name`, uppercase unique `projectCode`, `description`, `owner` (`ref: 'Employee'`), `department` (`ref: 'Department'`), `startDate`, `endDate` (`endDate >= startDate` validation), `status` (`planning`, `active`, `on_hold`, `completed`, `cancelled`), `priority` (`low`, `medium`, `high`, `urgent`), `progress` (`0–100`), `timestamps`, and compound query indexes.
+- **ProjectMember Model (`server/models/ProjectMember.model.js`):** `project`, `employee`, `role` (`lead`, `member`), `joinedAt`, `isActive`, `timestamps`, with unique `{ project: 1, employee: 1 }` index and transactional owner-lead auto-provisioning.
+- **Task Model (`server/models/Task.model.js`):** `title`, `description`, `project`, `assignee` (`ref: 'Employee'`), `reporter` (`ref: 'Employee'`), `priority` (`low`, `medium`, `high`, `urgent`), `status` (`todo`, `in_progress`, `in_review`, `done`), `dueDate`, `estimatedHours`, `actualHours`, `tags`, automatic `completedAt` lifecycle management, and query indexes.
+- **Comment & ActivityLog Models (`server/models/Comment.model.js`, `server/models/ActivityLog.model.js`):** Task comments (`task`, `author`, `content`, `timestamps`) and audit history (`actor`, `project`, `task`, `action`, `description`, `timestamps`) tracking project creation/updates/status changes, member additions/removals, task creation/assignment/priority/status/deletions, and comments.
+
+### 3. APIs, RBAC, Workload & Leave Integration
+- **Project & Membership APIs (`/api/projects`):** `GET /`, `GET /my`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status`, `DELETE /:id` (blocks deletion with `409 PROJECT_HAS_TASKS` if tasks exist), `GET /:id/members`, `GET /:id/assignee-insights`, `POST /:id/members`, `DELETE /:id/members/:employeeId` (protects owner/last lead and active task assignees), `GET /:id/activity`, `GET /:id/tasks`.
+- **Task & Comment APIs (`/api/tasks`):** `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `PATCH /:id/status`, `DELETE /:id`, `GET /:id/comments`, `POST /:id/comments`, `GET /:id/activity`.
+- **Permission Boundaries:** `Admin` has full access; `HR` has read-only visibility across projects/tasks/insights (`403` on mutations/comments); `Manager` creates & manages owned/lead projects and tasks (`403` on unrelated projects); `Employee` reads assigned projects/tasks, updates only their own assigned tasks across `todo → in_progress → in_review` (`403 TASK_COMPLETION_FORBIDDEN` on `done`), and comments only on member projects.
+- **Availability, Workload & Leave Warnings (`server/services/availability.service.js`):** Verifies assignee is active & an active project member, calculates `totalActiveTasks`, `highUrgentTasks`, `overdueTasks`, `inProgressTasks`, `inReviewTasks`, enforces `Employee.workloadLimit` (`409 WORKLOAD_LIMIT_EXCEEDED`), and emits non-blocking `LEAVE_CONFLICT` warnings when approved leaves overlap `dueDate` or today.
+
+### 4. Frontend Screens Implemented
+- `ProjectsPage` (`/projects` and `/projects/my`), `ProjectDetailPage` (`/projects/:id` with Tasks, Kanban, Members + workload/leave badges, and Activity tabs), `TasksPage` (`/tasks`), `KanbanPage` (`/kanban`), `ProjectFormModal`, `TaskFormModal` (live workload & leave-conflict preview), `TaskDetailDrawer` (role-aware status move + actual hours + comments + activity), `KanbanBoardView`, and Project/Task quick cards on `DashboardPage`.
+
+### 5. Verification Results (Phase 6)
+- **Backend Tests (`npm --prefix server test`):** `8/8` suites, `62/62` tests passed (adding `server/tests/project-task.integration.test.js` covering all 37 project, membership, task, Kanban, comment, activity, workload, leave-conflict, and Phase 1–5 regression cases against isolated `workboard_test` DB).
+- **Frontend Tests (`npm --prefix client test`):** `4/4` files, `17/17` tests passed (adding `src/tests/project-task.ui.test.jsx`).
+- **Frontend Production Build (`npm --prefix client run build`):** Passed (`1689` modules transformed in `2.66s`).
+- **Live Vite-Proxied API Verification (`http://localhost:5175/api` -> `http://localhost:5000/api` -> Atlas `workboard`):** Verified `GET /api/health` (`connected`, `replicaSet: true`), project creation + lead auto-membership, status transition (`planning -> active`), approved-leave overlap detection (`hasLeaveConflict: true`, non-blocking `LEAVE_CONFLICT` task warning), Employee `in_review` transition + `done` block (`403`), comment submission, Manager `done` completion (`projectProgress: 100`, `completedAt` set), `ActivityLog` trail (`8` events), HR create block (`403`), and `0` secret leaks in logs. Temporary smoke data was removed cleanly afterward.
+
+### 6. Pending Manual Actions & Known Limitations
+- **Pending Manual Action — Code0 VS Code Activities #1–#4:** Ready prompts are prepared in `docs/CODE0_USAGE.md` for developer execution in VS Code.
+- **Pending Optional Manual Action — Live Chrome UI Walkthrough:** Start backend & frontend and inspect `/projects`, `/projects/my`, `/projects/:id`, `/tasks`, and `/kanban` across all four roles in Chrome.
+- **Phase Scope Boundaries:** Organization Analytics & Reports (`/reports`) and Account Settings (`/settings`) remain scoped placeholders for Phases 7–8.

@@ -5,6 +5,8 @@ const departmentRoutes = require('./department.routes');
 const employeeRoutes = require('./employee.routes');
 const attendanceRoutes = require('./attendance.routes');
 const leaveRoutes = require('./leave.routes');
+const projectRoutes = require('./project.routes');
+const taskRoutes = require('./task.routes');
 
 const router = express.Router();
 
@@ -14,5 +16,7 @@ router.use('/departments', departmentRoutes);
 router.use('/employees', employeeRoutes);
 router.use('/attendance', attendanceRoutes);
 router.use('/leaves', leaveRoutes);
+router.use('/projects', projectRoutes);
+router.use('/tasks', taskRoutes);
 
 module.exports = router;

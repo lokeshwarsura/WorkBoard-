@@ -22,8 +22,11 @@ WorkBoard is an integrated enterprise MERN stack platform combining **WorkEase**
 - **Attendance & Leave Management (Phase 5):**
   - **Server-Derived Timezone Attendance (`/attendance`):** One attendance record per employee per `workDate` (`{ employee, workDate }` unique index) calculated strictly on the backend in `COMPANY_TIMEZONE` (`Asia/Kolkata`) with `ATTENDANCE_LATE_CUTOFF` (`09:30` -> `present` at or before `09:30`, `late` after `09:30`), transactional check-in/check-out guards, work-duration computation (`workDurationMinutes`), and role-scoped history (`Admin`/`HR` org-wide, `Manager` direct reports, `Employee` self).
   - **Transactional Leave Management (`/leaves`):** Supports `annual` (18d), `sick` (10d), `casual` (8d), and uncapped `unpaid`/`other` requests with calendar-day computation, year-to-date balance tracking (`allocated`, `used`, `pending`, `remaining`), overlapping pending/approved date protection inside MongoDB ACID transactions, reporting-line approval rules (`Admin`/`HR` org-wide excluding self, `Manager` direct reports only, blocking self-approvals), and owner-only cancellation of pending requests.
-- **Planned Unified Project & Analytics Workflows (Phases 6–8):**
-  - Projects, team memberships, task workflows, Kanban board, availability-aware task assignment, and unified Recharts analytics.
+- **Project, Membership, Task & Kanban Management (Phase 6):**
+  - **Projects & Teams (`/projects`, `/projects/my`, `/projects/:id`):** Unique `projectCode`, active department/owner validation, automatic owner `lead` membership inside MongoDB transactions, validated status transitions (`planning`, `active`, `on_hold`, `completed`, `cancelled`), member addition/removal guards (protecting leads and members with open tasks), safe deletion when empty, and chronological `ActivityLog` history.
+  - **Tasks, Kanban & Unified Availability (`/tasks`, `/kanban`):** Enforces active project membership on task assignment, employee `workloadLimit` checks (`409 WORKLOAD_LIMIT_EXCEEDED`), non-blocking approved leave-conflict warnings (`LEAVE_CONFLICT`) when due dates overlap approved leaves, role-based Kanban transitions (`Employee` assigned tasks through `todo → in_progress → in_review`; `Manager`/`Admin` mark `done` setting `completedAt` and recalculating project progress %), and task comments + activity feeds.
+- **Planned Analytics Workflows (Phase 8):**
+  - Organization-wide and team Recharts analytics & reports (`/reports`).
 
 ---
 
@@ -145,8 +148,8 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 - [x] **Phase 3:** Authentication & Role-Based Authorization
 - [x] **Phase 4:** Employee & Department Management
 - [x] **Phase 5:** Attendance & Leave Management
-- [ ] **Phase 6:** Project & Team Management
-- [ ] **Phase 7:** Task Management, Kanban & Unified Availability
+- [x] **Phase 6:** Project, Membership, Task & Kanban Management
+- [ ] **Phase 7:** Extended Sprint / Notification Enhancements
 - [ ] **Phase 8:** Unified Dashboard & Analytics
 - [ ] **Phase 9:** Frontend Polish & Responsive Design
 - [ ] **Phase 10:** Testing, Security Review & Documentation
@@ -156,9 +159,9 @@ After running `npm --prefix server run seed` (blocked automatically in `producti
 
 ## Code0 AI-Assisted Development & Known Limitations
 
-- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3, Phase 4, and Phase 5 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
-- **Known Current Limitations (Phase 5 Scope):**
-  - Projects, Tasks, Kanban, and Analytics routes render scoped Phase 6–8 placeholders until their respective phases are built.
+- **Code0 Status:** Awaiting manual developer review runs in the Code0 VS Code extension; suggested Phase 3, Phase 4, Phase 5, and Phase 6 review prompts and template logs are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
+- **Known Current Limitations (Phase 6 Scope):**
+  - Analytics & Reports (`/reports`) and Account Settings (`/settings`) render scoped Phase 7–8 placeholders until their respective phases are implemented.
   - Password reset / forgot-password email delivery is deferred outside the MVP scope.
   - Default annual leave quotas (`annual: 18`, `sick: 10`, `casual: 8`) are configured globally via `DEFAULT_LEAVE_QUOTAS` without custom per-employee accrual schedules.
   - On Windows machines running Node.js with `c-ares 1.34.6`, `mongodb+srv://` SRV lookups can fail with `querySrv ECONNREFUSED 127.0.0.1`; using MongoDB Atlas's standard `mongodb://` multi-host URI in `server/.env` resolves this cleanly.

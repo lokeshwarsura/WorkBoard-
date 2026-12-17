@@ -54,21 +54,17 @@ const PROJECT_STATUS = Object.freeze({
   ACTIVE: 'active',
   ON_HOLD: 'on_hold',
   COMPLETED: 'completed',
-  ARCHIVED: 'archived',
+  CANCELLED: 'cancelled',
 });
 
 const PROJECT_PRIORITIES = Object.freeze([
   'low',
   'medium',
   'high',
-  'critical',
+  'urgent',
 ]);
 
-const PROJECT_MEMBER_ROLES = Object.freeze([
-  'lead',
-  'contributor',
-  'reviewer',
-]);
+const PROJECT_MEMBER_ROLES = Object.freeze(['lead', 'member']);
 
 const TASK_STATUS = Object.freeze({
   TODO: 'todo',

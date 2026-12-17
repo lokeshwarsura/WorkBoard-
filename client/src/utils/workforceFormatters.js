@@ -51,6 +51,55 @@ export const LEAVE_STATUS_VARIANTS = Object.freeze({
   cancelled: 'neutral',
 });
 
+export const PROJECT_STATUS_LABELS = Object.freeze({
+  planning: 'Planning',
+  active: 'Active',
+  on_hold: 'On Hold',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+});
+
+export const PROJECT_STATUS_VARIANTS = Object.freeze({
+  planning: 'neutral',
+  active: 'brand',
+  on_hold: 'warning',
+  completed: 'success',
+  cancelled: 'danger',
+});
+
+export const PRIORITY_LABELS = Object.freeze({
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  urgent: 'Urgent',
+});
+
+export const PRIORITY_VARIANTS = Object.freeze({
+  low: 'neutral',
+  medium: 'brand',
+  high: 'warning',
+  urgent: 'danger',
+});
+
+export const TASK_STATUS_LABELS = Object.freeze({
+  todo: 'To Do',
+  in_progress: 'In Progress',
+  in_review: 'In Review',
+  done: 'Done',
+});
+
+export const TASK_STATUS_VARIANTS = Object.freeze({
+  todo: 'neutral',
+  in_progress: 'brand',
+  in_review: 'warning',
+  done: 'success',
+});
+
+export const PROJECT_MEMBER_ROLE_LABELS = Object.freeze({
+  lead: 'Lead',
+  member: 'Member',
+});
+
 export const formatDate = (value) => {
   if (!value) return '—';
   const date = new Date(value);

@@ -9,7 +9,7 @@ This document records genuine development activities performed using the **Code0
 ## Status Overview
 
 - **Completed Code0 Activities:** `0 / 3–5` *(Pending manual execution in VS Code)*
-- **Next Recommended Action:** Run **Activity #1** through **Activity #3** below in the Code0 VS Code extension, review Code0's suggestions, verify any edits with `npm --prefix server test` and `npm --prefix client test`, and record the real outcomes here.
+- **Next Recommended Action:** Run **Activity #1** through **Activity #4** below in the Code0 VS Code extension, review Code0's suggestions, verify any edits with `npm --prefix server test` and `npm --prefix client test`, and record the real outcomes here.
 
 ---
 
@@ -38,6 +38,15 @@ This document records genuine development activities performed using the **Code0
 - **Objective:** Independently review the Phase 5 Attendance & Leave schemas, company-timezone (`Asia/Kolkata`, `09:30` cutoff) evaluation, MongoDB transaction boundaries, overlapping/quota enforcement, reporting-line leave approval guards, and integration tests.
 - **Suggested Prompt to Submit in Code0:**
   > Review `server/models/Attendance.model.js`, `server/models/LeaveRequest.model.js`, `server/utils/timezone.js`, `server/services/attendance.service.js`, `server/services/leave.service.js`, `client/src/pages/AttendancePage.jsx`, and `client/src/pages/LeavesPage.jsx`. Check for: (1) UTC/Asia/Kolkata workDate rollover bugs or late-cutoff off-by-one errors, (2) race conditions in duplicate check-in, overlapping leave requests, or capped leave quota approvals, (3) Manager direct-report vs self-approval authorization flaws, and (4) missing integration or React UI edge-case tests in `server/tests/attendance.integration.test.js`, `server/tests/leave.integration.test.js`, and `client/src/tests/attendance-leave.ui.test.jsx`. Provide concrete findings with file and line references.
+- **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
+- **Independent Verification:** _Pending._
+- **Final Outcome:** _Pending._
+
+### Activity #4 – Phase 6 Project, Membership, Task & Kanban Review *(Pending Execution)*
+- **Phase / Branch:** Phase 6 (`main`)
+- **Objective:** Independently review Phase 6 Project/ProjectMember/Task/Comment/ActivityLog schemas, membership authorization, `workloadLimit` & approved-leave conflict integration, Kanban role transition limits, and automated integration/UI tests.
+- **Suggested Prompt to Submit in Code0:**
+  > Review `server/models/Project.model.js`, `server/models/ProjectMember.model.js`, `server/models/Task.model.js`, `server/models/Comment.model.js`, `server/models/ActivityLog.model.js`, `server/services/availability.service.js`, `server/services/project.service.js`, `server/services/task.service.js`, `client/src/pages/ProjectDetailPage.jsx`, `client/src/pages/KanbanPage.jsx`, and `client/src/components/projects/TaskFormModal.jsx`. Check for: (1) lead/owner protection edge cases on member removal and project deletion, (2) Employee Kanban completion enforcement (`todo/in_progress/in_review` only vs Admin/Manager `done`), (3) `workloadLimit` enforcement, leave-conflict warning accuracy, `completedAt` handling, and project `progress` recalculation inside transactions, and (4) missing integration or React UI edge-case tests in `server/tests/project-task.integration.test.js` and `client/src/tests/project-task.ui.test.jsx`. Provide concrete findings with file and line references.
 - **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
 - **Independent Verification:** _Pending._
 - **Final Outcome:** _Pending._
