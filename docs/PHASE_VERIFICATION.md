@@ -4,6 +4,29 @@ This document records verified test executions, build outputs, live environment 
 
 ---
 
+## Phase 11 — Final Documentation, GitHub Presentation & Demo Preparation
+
+- **Status:** `COMPLETED` *(Repository documentation finalized, verified, and audited; Code0 VS Code execution, current-IP Atlas integration test rerun, and live external Render/Vercel endpoint verification remain `PENDING DEVELOPER ACTION`.)*
+- **Documentation Suite Added / Updated (`docs/` & Root):**
+  - `README.md`: Rebuilt root repository presentation with architecture Mermaid diagram, 11-collection schema overview, 4-role RBAC & 4-tier leave approval matrix, cross-module integrations, verified 17-screenshot gallery, development-only demo instructions, and honest verification state.
+  - `docs/ARCHITECTURE.md`: Comprehensive layered MERN architecture, security/CSRF/session-revocation pipeline, ACID transaction boundaries, timezone math, leave hierarchy, workload/availability integration, and deployment topology notes.
+  - `docs/DATABASE_SCHEMA.md`: Exact schema, enum, validation, virtual, hook, index, and Mermaid ER reference across all 11 Mongoose collections.
+  - `docs/API_DOCUMENTATION.md`: Updated to include `DELETE /api/auth/users/:id` soft-delete, `POST /api/auth/users` provisioning (`mustChangePassword: true`), Manager team-scoped `POST /api/employees`, `?department=` / `?role=` / `?scope=approvals|oversight` query parameters, `reviewedByRole`, and Admin self-approval exception.
+  - `docs/SETUP_GUIDE.md`: Step-by-step local Windows/macOS/Linux installation, template setup, Atlas SRV/standard DNS note, seeding guardrails, and test execution guide.
+  - `docs/DEPLOYMENT_GUIDE.md`: Updated status and documented both `render.yaml` (`COOKIE_SAME_SITE=none`) cross-origin HTTPS and optional `client/vercel.json` `/api/:path*` same-origin proxy (`COOKIE_SAME_SITE=lax`).
+  - `docs/CODE0_USAGE.md`: Kept at `0 / 3–5` completed (`PENDING DEVELOPER EXECUTION` with zero fabricated entries) while adding step-by-step VS Code logging guidance and updated Prompts #1 & #3.
+  - `docs/DEMO_SCRIPT.md`: Structured 8–10 minute interview presentation walkthrough across all four roles.
+  - `docs/INTERVIEW_PREPARATION.md`: Technical Q&A defense reference across MERN architecture, HTTP-only JWT + CSRF, business logic, and QA.
+  - `docs/ASSESSMENT_REQUIREMENTS_CHECKLIST.md`: Requirement-by-requirement readiness checklist mapped to Frigga Cloud criteria.
+- **Post-Phase-10 Upgrade Baseline (`bb6ba9d` on `main`):** Preserved prior verified feature upgrades implementing dynamic user provisioning (`mustChangePassword: true`), `DELETE /api/auth/users/:id` soft-delete, Manager team-scoped employee creation, cross-origin `COOKIE_SAME_SITE=none` configuration (`render.yaml`), and the final 4-tier leave approval hierarchy.
+- **Fresh Phase 11 Verification Execution Results:**
+  - **Frontend Tests (`npm --prefix client test`):** **`8 passed (8)` files (`36 passed (36)` tests)** in `2.93s`.
+  - **Frontend Production Build (`npm --prefix client run build`):** **`2310` modules transformed cleanly in `4.33s`, `0` bundle warnings** (`dist/assets/index-DzVH3YH6.js`: `34.34 kB`, gzip `10.17 kB`; lazy `vendor-recharts`: `420.70 kB`, gzip `116.40 kB`).
+  - **Backend Tests (`npm --prefix server test`):** **`2 passed, 10 failed, 12 total` suites (`22 passed, 63 failed, 85 total` tests)** — non-database unit suites `phase2.test.js` and `auth.service.test.js` passed (`22` tests); `10` Atlas integration suites (`63` tests) failed with `MongooseServerSelectionError` (`tlsv1 alert internal error: SSL alert number 80`) because the machine's current IP is not currently allowlisted on MongoDB Atlas Network Access.
+  - **Live Render Health Check (`https://workboard-api.onrender.com/api/health`):** Timed out after `25s` (`HTTP_STATUS:000`, `0` bytes received) — live public deployment status remains unverified (`PENDING DEVELOPER ACTION`).
+
+---
+
 ## Phase 10 — Production Deployment Preparation & README Redesign
 
 - **Status:** `PREPARED` *(Deployment artifacts, security templates, `GET /api/status`, production bootstrap script, and redesigned `README.md` completed and verified; external Render, Vercel, and Atlas production provisioning await developer action)*
@@ -38,7 +61,7 @@ This document records verified test executions, build outputs, live environment 
   - **Backend Tests (`npm --prefix server test`):** **`12 passed, 12 total` suites (`79 passed, 79 total` tests)** in `74.068 s` against `workboard_test` (adding `server/tests/e2e-security.integration.test.js` covering all 10 cross-module workflows and security boundaries).
   - **Frontend Tests (`npm --prefix client test`):** **`8 passed (8)` files (`31 passed (31)` tests)** in `2.91 s` (adding `client/src/tests/e2e-qa.ui.test.jsx`).
   - **Frontend Production Build (`npm --prefix client run build`):** **`2310` modules transformed, built in `4.22s`, `0` warnings** (`index-*.js`: `33.57 kB`; lazy `vendor-recharts`: `420.70 kB`).
-  - **Live Chrome Responsive QA (`Checkpoint 11`):** `LIVE VERIFIED` — Executed against live backend (`port 5000`, Atlas `workboard`) and Vite (`http://localhost:5173`) in headless `Chrome/159.0.8154.107` via CDP (`--user-data-dir` temporary profile; user's existing Chrome profile untouched). Verified all 4 demo roles (`Admin`, `HR`, `Manager`, `Employee`), RBAC `403` screens, modals, `NotificationBell`, Recharts charts, logout protection, and zero horizontal overflows across `1280x800`, `768x1024`, and `375x812` viewports (`0` console errors, `0` page errors, `0` unexpected `404`/`429`/`500` responses); captured **17** genuine screenshots in `docs/screenshots/`. Full details are recorded in [docs/END_TO_END_TEST_REPORT.md](docs/END_TO_END_TEST_REPORT.md).
+  - **Live Chrome Responsive QA (`Checkpoint 11`):** `LIVE VERIFIED` — Executed against live backend (`port 5000`, Atlas `workboard`) and Vite (`http://localhost:5173`) in headless `Chrome/159.0.8154.107` via CDP (`--user-data-dir` temporary profile; user's existing Chrome profile untouched). Verified all 4 demo roles (`Admin`, `HR`, `Manager`, `Employee`), RBAC `403` screens, modals, `NotificationBell`, Recharts charts, logout protection, and zero horizontal overflows across `1280x800`, `768x1024`, and `375x812` viewports (`0` console errors, `0` page errors, `0` unexpected `404`/`429`/`500` responses); captured **17** genuine screenshots in `docs/screenshots/`. Full details are recorded in [docs/END_TO_END_TEST_REPORT.md](./END_TO_END_TEST_REPORT.md).
 
 ---
 

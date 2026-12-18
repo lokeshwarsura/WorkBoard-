@@ -1,12 +1,15 @@
 # WorkBoard Production Deployment Guide
 
-**Current Deployment Status:** `PREPARED` *(Hosting configuration, security hardening, environment templates, and account bootstrap scripts are ready; external Render, Vercel, and Atlas production provisioning await developer execution.)*
+**Current Deployment Status:** `PARTIALLY CONFIGURED / LIVE VERIFICATION PENDING` *(Deployment artifacts `render.yaml` and `client/vercel.json`, security templates, `GET /api/status`, and `bootstrapProd.js` are committed; live `workboard-api.onrender.com` and Vercel production endpoints remain unverified from the local workspace.)*
 
 ---
 
 ## 1. Deployment Architecture Overview
 
-WorkBoard uses a split MERN hosting topology optimized for **zero-cost free-tier hosting** while preserving **`HttpOnly` + `SameSite=Lax` + `Secure` cookie security** and double-submit **CSRF protection**:
+WorkBoard uses a split MERN hosting topology (**Render** backend + **Vercel** frontend + **MongoDB Atlas** `workboard_prod`) supporting **two secure cookie-transport modes**:
+
+- **Cross-Origin HTTPS Mode (Configured in [`render.yaml`](../render.yaml)):** Sets `COOKIE_SAME_SITE=none` and `Secure=true` (`NODE_ENV=production`) with strict CORS allowlisting (`CLIENT_URL`) and `VITE_API_BASE_URL=https://<your-render-service>.onrender.com/api`.
+- **Same-Origin Edge Proxy Mode:** Prepends a `/api/:path*` rewrite rule in [`client/vercel.json`](../client/vercel.json) with `VITE_API_BASE_URL=/api` and `COOKIE_SAME_SITE=lax` for browsers enforcing strict third-party cookie isolation (e.g., Safari ITP):
 
 ```text
 Browser (HTTPS)
@@ -23,12 +26,11 @@ Render Free Web Service (Node.js + Express 4 API, rootDir: server)
   └── Mongoose 8 ODM (MONGO_URI) ──▶ MongoDB Atlas Replica Set (/workboard_prod)
 ```
 
-### Why Vercel Same-Origin `/api` Rewrite Proxy Is Required
+### Cross-Origin Cookies (`COOKIE_SAME_SITE=none`) vs Same-Origin Vercel Proxy
 
-Hosting the frontend on `*.vercel.app` and backend directly on `*.onrender.com` makes them cross-site domains (`.vercel.app` and `.onrender.com` are different public suffixes). Without the proxy, third-party cookie blockers in Safari (ITP) and strict privacy browsers can drop cross-site cookies even when `COOKIE_SAME_SITE=none`. By routing `/api/*` through `client/vercel.json` to Render:
-
-- All browser traffic uses one origin (`https://<your-vercel-app>.vercel.app`), so `HttpOnly` JWT cookies (`wb_access_token`) and double-submit CSRF cookies (`wb_csrf_token`) stay **`SameSite=Lax`** + **`Secure`** reliably across all browsers.
-- JWTs are never stored in `localStorage` or returned in JSON response bodies.
+- When Vercel (`*.vercel.app`) calls Render (`*.onrender.com`) directly across origins, `render.yaml` enables `COOKIE_SAME_SITE=none` (`Secure=true` in production) with `credentials: true` and strict `CLIENT_URL` CORS validation.
+- For browsers with aggressive cross-site tracking prevention (such as Safari ITP), routing `/api/*` through a Vercel rewrite (`client/vercel.json` -> Render) keeps every request first-party so `COOKIE_SAME_SITE=lax` + `HttpOnly` + `Secure` remain active consistently.
+- JWTs are never stored in `localStorage` or returned in JSON response bodies in either mode.
 
 ---
 
@@ -62,7 +64,7 @@ Configured via [`client/vercel.json`](../client/vercel.json):
 | **Output Directory** | `dist` |
 | **SPA Fallback & Headers** | Configured in `client/vercel.json` (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `/(.*) -> /index.html`) |
 
-**Required Final Step Before Deploying Vercel:** Once Render assigns your live backend URL (`https://<your-render-service>.onrender.com`), prepend the `/api/:path*` proxy rewrite **above** the `/(.*)` SPA catch-all inside [`client/vercel.json`](../client/vercel.json):
+**Optional Same-Origin Proxy Upgrade (`client/vercel.json`):** Currently `client/vercel.json` includes `/(.*) -> /index.html` and security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`). If switching from direct cross-origin (`COOKIE_SAME_SITE=none`) to same-origin proxy mode, prepend `/api/:path*` **above** `/(.*)` and set `VITE_API_BASE_URL=/api`:
 
 ```json
 {
@@ -113,7 +115,7 @@ Never reuse development secrets (`server/.env`) or expose backend secrets in `VI
 | `JWT_EXPIRES_IN` | `1d` |
 | `JWT_COOKIE_NAME` | `wb_access_token` |
 | `CSRF_COOKIE_NAME` | `wb_csrf_token` |
-| `COOKIE_SAME_SITE` | `lax` *(used with Vercel `/api` proxy rewrite)* |
+| `COOKIE_SAME_SITE` | `none` for direct Vercel <-> Render HTTPS (`render.yaml`), or `lax` when using Vercel `/api` proxy rewrite |
 | `COMPANY_TIMEZONE` | `Asia/Kolkata` |
 | `ATTENDANCE_LATE_CUTOFF` | `09:30` |
 
@@ -121,7 +123,7 @@ Never reuse development secrets (`server/.env`) or expose backend secrets in `VI
 
 | Variable | Example / Rule |
 | :--- | :--- |
-| `VITE_API_BASE_URL` | `/api` *(routes through Vercel same-origin proxy)* |
+| `VITE_API_BASE_URL` | `https://<your-render-service>.onrender.com/api` (when `COOKIE_SAME_SITE=none`), or `/api` (when Vercel `/api` rewrite is active) |
 
 ---
 

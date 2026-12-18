@@ -2,420 +2,190 @@
 
 **People. Projects. Productivity.**
 
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
-![Express](https://img.shields.io/badge/Express.js-4.x-000000?style=flat-square&logo=express&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB_Atlas-Mongoose_8-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Atlas%20Replica%20Set-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![Express.js](https://img.shields.io/badge/Express.js-4.21-000000?style=flat-square&logo=express&logoColor=white)
+![React](https://img.shields.io/badge/React-18.3%20(Vite)-61DAFB?style=flat-square&logo=react&logoColor=111827)
+![Node.js](https://img.shields.io/badge/Node.js-Express%20REST%20API-339933?style=flat-square&logo=node.js&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-3.4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![Frontend Tests](https://img.shields.io/badge/Vitest-36%2F36%20Passed-16A34A?style=flat-square&logo=vitest&logoColor=white)
+![Build](https://img.shields.io/badge/Vite%20Build-0%20Warnings-2563EB?style=flat-square&logo=vite&logoColor=white)
 
-**WorkBoard** is a unified MERN-stack web application built for the **Frigga Cloud Software Developer Intern practical assessment**. It solves the operational disconnect between HR administration and engineering delivery by uniting **WorkEase** (employee directory, departments, timezone-enforced attendance, leave workflows) and **TeamBoard** (projects, team memberships, workload-aware task assignment, Kanban workflows, activity audit logs) into one role-secured platform backed by MongoDB Atlas ACID transactions.
-
----
-
-## Table of Contents
-
-- [Project Highlights](#project-highlights)
-- [Screenshots and Demo](#screenshots-and-demo)
-- [Technology Stack](#technology-stack)
-- [System Architecture](#system-architecture)
-- [User Roles and Permissions](#user-roles-and-permissions)
-- [Core Application Workflows](#core-application-workflows)
-- [Project Structure](#project-structure)
-- [Database Design](#database-design)
-- [Installation and Setup](#installation-and-setup)
-- [Running the Application](#running-the-application)
-- [API Documentation](#api-documentation)
-- [Testing and Quality Assurance](#testing-and-quality-assurance)
-- [Security Implementation](#security-implementation)
-- [AI-Assisted Development — CodeZero](#ai-assisted-development--codezero)
-- [Deployment](#deployment)
-- [Known Limitations](#known-limitations)
-- [Future Improvements](#future-improvements)
-- [Author and Project Information](#author-and-project-information)
+> Developed as a full-stack **MERN-stack** engineering solution integrating workforce HR operations (**WorkEase**) with project and Kanban task execution (**TeamBoard**) inside a single role-based platform.
 
 ---
 
-## Project Highlights
+## 1. Problem Statement & Overview
 
-- **Authentication & Role-Based Access:** Cookie-backed JWT authentication (`HttpOnly`), double-submit CSRF protection, disabled public self-registration, and server-side RBAC across `Admin`, `HR`, `Manager`, and `Employee`.
-- **Workforce Management:** Transactional employee onboarding (creating `User` + `Employee` atomically), directory search/filtering/sorting/pagination, circular reporting-line prevention, department headcounts, and referential integrity deletion guards.
-- **Attendance & Leave Management:** Server-clock check-in/check-out in configured `Asia/Kolkata` timezone with automatic `09:30` late classification, duplicate daily record index enforcement, reporting-line leave approval rules, quota balances, and overlap checks.
-- **Project, Task & Kanban Delivery:** Project lifecycle governance, automatic owner `lead` membership, employee `workloadLimit` checks, non-blocking approved-leave conflict warnings on assignment, interactive Kanban workflow transitions, comments, and `ActivityLog` history.
-- **Role-Based Dashboards & Analytics:** MongoDB aggregation pipelines powering tailored `organization`, `team`, and `personal` dashboards plus six interactive Recharts analytics visualizations (`/reports`) with validated `YYYY-MM-DD` date windows.
-- **Account Settings & In-App Notifications:** Self-service profile editing with privileged field tamper blocking, password change with `tokenVersion` session revocation, and real-time-polled private `NotificationBell` alerts with deep linking.
+Small and mid-sized teams often split employee administration, attendance/leave governance, and project delivery across disconnected tools—meaning a manager assigning urgent project work has no immediate visibility into who is overloaded or away on approved leave, while HR lacks a unified operational overview.
 
----
-
-## Screenshots and Demo
-
-All 17 captures in [`docs/screenshots/`](docs/screenshots/) were recorded directly from live headless Chrome (`Chrome/159.0.8154.107`) QA sessions connected to the MongoDB Atlas development database across desktop (`1280×800`), tablet (`768×1024`), and mobile (`375×812`) viewports.
-
-### Desktop Core Views (`1280×800`)
-
-| Login & Session Auth | Admin Organization Dashboard |
-| :---: | :---: |
-| ![WorkBoard Login Screen](docs/screenshots/01-login-desktop.png) | ![Admin Organization Dashboard](docs/screenshots/02-admin-dashboard-desktop.png) |
-
-| HR Dashboard | Manager Team Dashboard |
-| :---: | :---: |
-| ![HR Organization Dashboard](docs/screenshots/03-hr-dashboard-desktop.png) | ![Manager Team Dashboard](docs/screenshots/04-manager-dashboard-desktop.png) |
-
-| Employee Personal Dashboard | Employee Directory |
-| :---: | :---: |
-| ![Employee Personal Dashboard](docs/screenshots/05-employee-dashboard-desktop.png) | ![Employee Directory](docs/screenshots/06-employees-desktop.png) |
-
-| Attendance Tracking (`Asia/Kolkata`) | Leave Management |
-| :---: | :---: |
-| ![Attendance Tracking](docs/screenshots/07-attendance-desktop.png) | ![Leave Management](docs/screenshots/08-leaves-desktop.png) |
-
-| Projects & Progress | Task Board View |
-| :---: | :---: |
-| ![Projects Overview](docs/screenshots/09-projects-desktop.png) | ![Tasks View](docs/screenshots/10-tasks-desktop.png) |
-
-| Analytics & Reports (Recharts) | Account Settings |
-| :---: | :---: |
-| ![Analytics Reports](docs/screenshots/11-reports-desktop.png) | ![Account Settings](docs/screenshots/12-settings-desktop.png) |
-
-### Notifications & Responsive Layouts (`768×1024` & `375×812`)
-
-| In-App Notifications (`1280×800`) | Tablet Dashboard (`768×1024`) |
-| :---: | :---: |
-| ![Notification Popover](docs/screenshots/13-notifications-desktop.png) | ![Tablet Dashboard](docs/screenshots/14-dashboard-tablet.png) |
-
-| Mobile Dashboard (`375×812`) | Mobile Navigation Drawer (`375×812`) | Mobile Reports (`375×812`) |
-| :---: | :---: | :---: |
-| ![Mobile Dashboard](docs/screenshots/15-dashboard-mobile.png) | ![Mobile Navigation](docs/screenshots/16-navigation-mobile.png) | ![Mobile Reports](docs/screenshots/17-reports-mobile.png) |
-
-> **Note:** Standalone screenshots specifically dedicated to the Department Detail modal and the `/kanban` board drag/column screen were not captured in the 17-image set (both routes are covered in automated UI tests and were verified interactively during Chrome QA; dedicated static captures can be added if needed). Public live deployment screenshots await external Vercel/Render deployment.
+**WorkBoard** solves this by connecting both domains over shared MongoDB schemas, ACID transactions, and role-scoped authorization:
+- **WorkEase Module:** Closed account onboarding (`Admin` / `HR` / scoped `Manager`), employee directory, departments, timezone-aware attendance check-in/check-out (`Asia/Kolkata`, `09:30` IST late cutoff), calendar-year leave balances, and a 4-tier leave approval hierarchy.
+- **TeamBoard Module:** Projects, lead/member rosters, task creation, Kanban board (`todo` → `in_progress` → `in_review` → `done`), task comments, activity audit trail, and automatic project progress tracking.
+- **Unified Cross-Module Intelligence:** Enforces `Employee.workloadLimit` (`409 WORKLOAD_LIMIT_EXCEEDED`) and surfaces non-blocking approved `LEAVE_CONFLICT` warnings before task assignment, backed by MongoDB aggregation pipelines powering role-specific dashboards and Recharts reports.
 
 ---
 
-## Technology Stack
+## 2. Core Platform Capabilities
 
-| Layer | Technologies | Purpose in WorkBoard |
-| :--- | :--- | :--- |
-| **Database** | MongoDB Atlas (Replica Set), Mongoose 8 | Schema modeling, compound indexes, aggregation pipelines, and multi-document ACID transactions (`startSession` / `withTransaction`). |
-| **Backend** | Node.js, Express.js 4, `express-validator`, `morgan` | Modular layered REST API (`Routes → Middleware → Validators → Controllers → Services → Models`), centralized error normalization, request validation, and structured logging. |
-| **Frontend** | React 18, Vite 7, JavaScript, Tailwind CSS 3, React Router DOM 7 | Component-based SPA, lazy route code-splitting (`React.lazy` + Rollup `manualChunks`), responsive Tailwind layouts, and protected role routing. |
-| **UI & Charts** | Lucide React, Recharts 3, Axios | Consistent iconography, live backend-driven analytics charts, and credentialed HTTP client with automatic `X-CSRF-Token` injection. |
-| **Security** | `jsonwebtoken`, `bcryptjs`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit`, `express-mongo-sanitize` | `HttpOnly` JWT session cookies, constant-time double-submit CSRF checks, password hashing, strict origin CORS allowlist, rate limiting, and NoSQL operator sanitization. |
-| **Testing** | Jest 29, Supertest, Vitest 5, React Testing Library | Backend unit & isolated Atlas integration suites (`workboard_test`) plus frontend route/component regression suites. |
+- **Security-First Authentication & Session Control:** Public registration disabled (`404` on `/api/auth/register`), JWT signed into `HttpOnly` cookies (`wb_access_token`) with timing-safe double-submit CSRF (`wb_csrf_token` + `X-CSRF-Token`), constant-time bcrypt hashing (`12` rounds), server-side `tokenVersion` revocation, mandatory first-login password rotation (`mustChangePassword: true` → `/settings`), protected Admin safeguards, and transactional user soft-deletion (`DELETE /api/auth/users/:id`).
+- **Role-Based & Resource-Scoped Authorization:** Strictly enforced on the Express API (`Admin`, `HR`, `Manager`, `Employee`) for directory fields, team-scoped attendance/leaves, project memberships, task completion ceilings (`Employee` capped at `in_review`), and cross-user notification isolation.
+- **Attendance & Leave Management:** Server-clock `Asia/Kolkata` `workDate` (`YYYY-MM-DD`) and `09:30` late classification paired with UTC timestamps, unique `{ employee, workDate }` check-in indexing, overlapping-leave checks, capped calendar quotas (`annual: 18`, `sick: 10`, `casual: 8`), atomic concurrent review guards, and explicit 4-tier leave approvals (`Employee` → Manager/HR/Admin; `Manager` → HR/Admin; `HR` → Admin; `Admin` self-approval exception).
+- **Projects, Kanban & Availability Protection:** Multi-document ACID transactions for project + owner lead creation, role-gated status transitions, project member workload tracking, non-blocking leave conflict warnings, comment threads, and real-time `ActivityLog` history.
+- **Dashboards & Analytics:** MongoDB aggregation pipelines (`$match`, `$group`, `$lookup`, `$facet`) over validated `<= 366`-day filters feeding organization (`Admin`/`HR`), direct-report team (`Manager`), and personal (`Employee`) dashboards plus lazy-loaded Recharts visualizations on `/reports`.
+- **Self-Service Settings & In-App Notifications:** Profile management with privilege-escalation field blocklists (`403 PRIVILEGE_ESCALATION`), password rotation revoking prior sessions, and non-fatal event notifications with 5-minute duplicate suppression (`dedupeKey`) and header popover polling.
 
 ---
 
-## System Architecture
+## 3. Role-Based Access & Leave Hierarchy Matrix
 
-WorkBoard separates transport, validation, business logic, and persistence cleanly on the backend while using credentialed same-origin/CORS HTTP communication from the React frontend:
+### Feature Permissions by Role
+| Capability | Admin | HR | Manager | Employee |
+|---|---|---|---|---|
+| **User Account Provisioning (`/users`)** | Create any role, toggle role/status, soft-delete non-protected profiles | Create `employee` accounts, read directory (`403` on Admin mutations) | Denied (`403 FORBIDDEN`) | Denied (`403 FORBIDDEN`) |
+| **Employees (`/employees`)** | Full CRUD, view sensitive details, soft-delete via `/users` or delete unreferenced records | Create/update employees (`employee` role only), view directory | Read team/directory; create `employee` in own dept as direct report | Read peer directory; view own full profile (`/profile`) |
+| **Departments (`/departments`)** | Full CRUD, toggle status, assign heads | Edit permitted department metadata (`name`, `description`, `departmentHead`) | Read active departments | Read active departments |
+| **Attendance (`/attendance`)** | Check in/out; view organization-wide logs | Check in/out; view organization-wide logs | Check in/out; view direct reports' attendance | Check in/out; view personal attendance |
+| **Projects (`/projects`, `/projects/my`)** | Full CRUD, members, tasks, completion (`done`) | Read-only organization project visibility (`403` on mutations) | Create/manage owned or lead projects & tasks; mark `done` | Read assigned projects; move own tasks up to `in_review` |
+| **Analytics & Reports (`/reports`)** | Organization-wide metrics & exports | Organization-wide metrics & exports | Direct-report & member-project team metrics only | Personal dashboard only (`/reports` → `403`) |
+| **Notifications & Settings (`/settings`)** | Own settings, password change, own notification inbox | Own settings, password change, own notification inbox | Own settings, password change, own notification inbox | Own settings, password change, own notification inbox |
+
+### Four-Tier Leave Approval Hierarchy (`/leaves`)
+| Applicant Role | Authorized Approvers / Rejectors | Self-Approval Allowed? |
+|---|---|---|
+| **Employee** | Assigned `Reporting Manager`, `HR`, or `Admin` *(higher tiers need not wait for Manager review)* | Blocked (`403 SELF_LEAVE_REVIEW_FORBIDDEN`) |
+| **Manager** | `HR` or `Admin` | Blocked (`403 SELF_LEAVE_REVIEW_FORBIDDEN`) |
+| **HR** | `Admin` | Blocked (`403 SELF_LEAVE_REVIEW_FORBIDDEN`) |
+| **Admin** | `Admin` | Yes *(explicit business exception)* |
+
+- `Organization Oversight` (`GET /api/leaves?scope=oversight`) lets `HR` and `Admin` monitor organization leaves while keeping approval buttons locked strictly to rows authorized by `evaluateLeaveReviewAuthority`.
+
+---
+
+## 4. System Architecture
 
 ```mermaid
-flowchart LR
-    subgraph Client["React + Vite Frontend (client/)"]
-        UI["Pages & Lazy Views"]
-        AC["AuthContext & ProtectedRoute / RoleRoute"]
-        API["Axios apiClient (withCredentials + X-CSRF-Token)"]
-        UI --> AC --> API
-    end
-
-    subgraph Edge["Production Reverse Proxy (Optional)"]
-        PX["Vercel /api/* Rewrite Proxy"]
-    end
-
-    subgraph Server["Express 4 API (server/)"]
-        MW["Helmet · CORS · Cookie Parser · Sanitizer · Rate Limit"]
-        AUTH["authenticate (JWT Cookie) + csrfProtection + authorizeRoles"]
-        VAL["express-validator Middleware"]
-        CTRL["Controllers (HTTP Envelope Formatting)"]
-        SVC["Services (Business Rules + ACID Transactions)"]
-        MDL["Mongoose Models (11 Schemas)"]
-        MW --> AUTH --> VAL --> CTRL --> SVC --> MDL
-    end
-
-    DB[("MongoDB Atlas Replica Set\nworkboard / workboard_prod / workboard_test")]
-
-    API -->|HTTPS /api/*| PX
-    PX --> MW
-    API -.->|Dev Vite Proxy| MW
-    MDL <--> DB
+flowchart TD
+    UI["React 18 + Vite SPA (Lazy Routes + Recharts)"] -->|HttpOnly Cookie + X-CSRF-Token| Edge["Helmet + CORS Allowlist + Rate Limiters"]
+    Edge --> Auth["authenticate (JWT + tokenVersion Check)"]
+    Auth --> CSRF["csrfProtection (crypto.timingSafeEqual)"]
+    CSRF --> RBAC["authorizeRoles / Service Scoping"]
+    RBAC --> Val["express-validator + validateRequest"]
+    Val --> Ctrl["Domain Controllers -> Business Services"]
+    Ctrl --> Models["Mongoose 8 ODM (11 Collections)"]
+    Models --> DB["MongoDB Atlas Replica Set (ACID Transactions + Pipelines)"]
+    Ctrl --> Notif["notificationService (Post-Commit, 5m Dedupe)"]
 ```
 
-### Request / Response Lifecycle
-
-1. **Client Dispatch:** React Context and page services call `apiClient` (`VITE_API_BASE_URL` or `/api` via proxy) with `withCredentials: true`, attaching `X-CSRF-Token` automatically on `POST`, `PUT`, `PATCH`, and `DELETE` requests.
-2. **Security Gate:** Express verifies CORS origin allowlist (`CLIENT_URL`), sanitizes `$`/`.` keys, enforces rate limits, validates the `HttpOnly` JWT (`wb_access_token`) + `User.tokenVersion`, and verifies double-submit CSRF tokens in constant time.
-3. **Validation & Business Execution:** Validators reject malformed IDs, invalid calendar dates, and missing fields before controllers invoke transactional services and Mongoose pipelines.
-4. **Standardized Response Envelope:** Every response returns `{ success, message, data, meta? }` or normalized `{ success: false, message, errorCode, errors? }` with stack traces suppressed in production.
+- **Detailed Architecture Guide:** [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- **Complete Database Schema (11 Collections + ER Diagram):** [docs/DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md)
+- **REST API Reference:** [docs/API_DOCUMENTATION.md](./docs/API_DOCUMENTATION.md)
 
 ---
 
-## User Roles and Permissions
+## 5. Technology Stack
 
-Authorization is enforced on every Express route and service layer; UI hiding is strictly supplementary.
-
-| Capability | Admin | HR | Manager | Employee |
-| :--- | :---: | :---: | :---: | :---: |
-| User accounts provisioning (`/users`, default role `employee`) | Create / View / Update Role & Status | Create / View (`employee` role only) | Denied (`403`) | Denied (`403`) |
-| Department create / deactivate / delete | Full CRUD | Edit metadata only | Read active | Read active |
-| Employee onboarding & lifecycle updates | Full CRUD & status | Full CRUD & status (except Admin status) | Read team full profile / peer directory | Read self full profile / peer directory |
-| Attendance check-in/out & history | Org-wide history + self check-in | Org-wide history + self check-in | Direct reports + self check-in | Personal attendance only |
-| Leave approval / rejection | Org-wide (non-self) | Org-wide (non-self) | Direct reports only (non-self) | Apply & cancel own pending only |
-| Projects & membership management | All projects & ownership | Read-only org visibility | Create & manage owned/lead projects | Read assigned projects only |
-| Tasks & Kanban transitions | All transitions (`todo` → `done`) | Read-only | Project tasks (`todo` → `done`) | Assigned tasks (`todo` → `in_review` only; cannot mark `done`) |
-| Dashboards & Recharts analytics (`/reports`) | Organization scope + Reports | Organization scope + Reports | Team/project scope + Reports | Personal dashboard only (`403` on `/reports`) |
-| Self-service settings & private notifications | Own settings & own notifications | Own settings & own notifications | Own settings & own notifications | Own settings & own notifications |
+| Layer | Technologies | Responsibility |
+|---|---|---|
+| **Frontend** | React `18.3`, Vite `7.3`, React Router `7.1`, Tailwind CSS `3.4`, Axios `1.7`, Recharts `3.11`, Lucide Icons `0.469` | Responsive SPA UI, lazy route/chart splitting, cookie-credentialed HTTP client, analytics charts |
+| **Backend** | Node.js, Express `4.21`, Mongoose `8.9`, JSON Web Token (`jsonwebtoken`), `bcryptjs`, `express-validator`, `helmet`, `cors`, `express-rate-limit`, `express-mongo-sanitize` | Layered REST API, RBAC/resource authorization, MongoDB transactions, aggregation pipelines, security hardening |
+| **Database** | MongoDB Atlas (Replica Set) | Transactional persistence across `users`, `employees`, `departments`, `attendances`, `leaverequests`, `projects`, `projectmembers`, `tasks`, `comments`, `notifications`, `activitylogs` |
+| **Testing** | Jest `29.7`, Supertest `7.0`, Vitest `5.1`, React Testing Library `16.3`, `jsdom` | Isolated `_test` database API integration suites and React component/RBAC tests |
 
 ---
 
-## Core Application Workflows
+## 6. Screenshot Gallery (Verified Phase 9 Dev Chrome QA)
 
-1. **Authentication & Session Lifecycle:** Users authenticate via `POST /api/auth/login`. The backend sets `wb_access_token` (`HttpOnly`) and `wb_csrf_token`, updates `lastLoginAt`, and restores sessions via `GET /api/auth/me`. Logging out (`POST /api/auth/logout`) or changing password increments `User.tokenVersion`, invalidating previously issued tokens immediately.
-2. **Employee Onboarding:** `Admin` or `HR` creates employees (`POST /api/employees`), atomically provisioning both `User` (strictly defaulting to `employee`) and `Employee` inside a MongoDB ACID transaction while validating department existence and preventing reporting hierarchy cycles.
-3. **Attendance Check-In / Check-Out:** Employees check in once per canonical `Asia/Kolkata` workday (`{ employee, workDate }` unique index). Check-ins at or before `09:30` are stamped `present`; check-ins after `09:30` are stamped `late`. Check-out records closing timestamps and calculates `workDurationMinutes`.
-4. **Leave Submission & Approval:** Submitting a leave validates calendar bounds, blocks overlapping `pending`/`approved` dates, verifies annual quota headroom inside a transaction, and notifies the reporting manager. Approvals/rejections block self-review (`403 SELF_LEAVE_REVIEW_FORBIDDEN`) and notify the requester.
-5. **Project, Membership, Task & Kanban Delivery:** Creating a project auto-enrolls the owner as `lead`. Task assignment verifies active project membership, enforces `Employee.workloadLimit` (`409 WORKLOAD_LIMIT_EXCEEDED`), surfaces non-blocking approved-leave conflict warnings (`LEAVE_CONFLICT`), notifies the assignee, and recalculates project `progress` % atomically as tasks reach `done`.
-6. **In-App Notifications:** Leave decisions, task assignments, milestone transitions (`in_review`, `done`), project additions, and material project updates dispatch suppressed/deduplicated private notifications (`Notification`) without aborting primary workflows if a non-critical notification write fails.
-7. **Analytics & Reporting:** MongoDB `$match`, `$group`, and `$lookup` aggregation pipelines compute live workforce, attendance trends, leave breakdowns, project delivery, and workload metrics scoped cleanly by caller role and `Asia/Kolkata` workday boundaries.
+> Captured from live headless Chrome sessions against the local development server and MongoDB Atlas `workboard` cluster (`1280x800` desktop, `768x1024` tablet, `375x812` mobile; zero fabricated screenshots).
 
----
+| Login (Desktop) | Admin Dashboard (Desktop) | HR Dashboard (Desktop) |
+| :---: | :---: | :---: |
+| ![Login Desktop](docs/screenshots/01-login-desktop.png) | ![Admin Dashboard Desktop](docs/screenshots/02-admin-dashboard-desktop.png) | ![HR Dashboard Desktop](docs/screenshots/03-hr-dashboard-desktop.png) |
 
-## Project Structure
+| Manager Dashboard (Desktop) | Employee Dashboard (Desktop) | Employees Directory (Desktop) |
+| :---: | :---: | :---: |
+| ![Manager Dashboard Desktop](docs/screenshots/04-manager-dashboard-desktop.png) | ![Employee Dashboard Desktop](docs/screenshots/05-employee-dashboard-desktop.png) | ![Employees Desktop](docs/screenshots/06-employees-desktop.png) |
 
-```text
-WorkBoard/
-├── .env.example                 # Root environment template (reference only)
-├── .gitignore                   # Excludes .env*, node_modules/, dist/, logs/, coverage/
-├── render.yaml                  # Render Free web service blueprint (rootDir: server)
-├── README.md                    # Project documentation
-├── client/                      # React + Vite + Tailwind CSS SPA
-│   ├── .env.example             # Frontend env template (VITE_API_BASE_URL)
-│   ├── index.html               # HTML shell + inline SVG favicon
-│   ├── package.json             # Client dependencies & build/test scripts
-│   ├── vercel.json              # Vercel SPA rewrites + security response headers
-│   ├── vite.config.js           # Dev /api proxy, Vitest config, Rollup chunk splitting
-│   └── src/
-│       ├── components/          # Reusable UI, modals, Kanban board, Recharts charts, layout
-│       ├── context/             # AuthContext (session restore & state sync)
-│       ├── hooks/               # Custom hooks (useDebounce)
-│       ├── pages/               # Route-level pages (lazy-loaded in App.jsx)
-│       ├── services/            # Axios apiClient (CSRF interceptor) & domain API modules
-│       ├── tests/               # 8 Vitest + React Testing Library suites
-│       └── utils/               # Navigation RBAC matrix & formatting helpers
-├── server/                      # Node.js + Express + Mongoose REST API
-│   ├── .env.example             # Backend env template (no real secrets)
-│   ├── app.js                   # Express middleware pipeline (Helmet, CORS, sanitize, routes)
-│   ├── server.js                # HTTP listener & graceful SIGINT/SIGTERM/rejection shutdown
-│   ├── package.json             # Server scripts (start, dev, seed, bootstrap:prod, test)
-│   ├── config/                  # env.js validation, db.js connection, domain constants.js
-│   ├── controllers/             # Thin HTTP controller layer
-│   ├── middleware/              # authenticate, csrfProtection, authorizeRoles, rateLimit, errors
-│   ├── models/                  # 11 Mongoose models + compound indexes
-│   ├── routes/                  # Modular Express routers mounted under /api
-│   ├── services/                # Business logic & MongoDB ACID transactions
-│   ├── tests/                   # 12 Jest + Supertest suites (isolated *_test DB)
-│   ├── utils/                   # jwt.utils, timezone, logger, seed.js, bootstrapProd.js
-│   └── validators/              # express-validator rules per resource
-└── docs/
-    ├── API_DOCUMENTATION.md     # Complete REST endpoint & error-code specification
-    ├── CODE0_USAGE.md           # Code0 (CodeZero) prompt & verification log
-    ├── DEPLOYMENT_GUIDE.md      # Production Vercel + Render + Atlas deployment runbook
-    ├── END_TO_END_TEST_REPORT.md# Phase 9 QA audit, fixes & Chrome walkthrough ledger
-    ├── PHASE_VERIFICATION.md    # Phase 1–9 cumulative verification record
-    └── screenshots/             # 17 live Chrome desktop/tablet/mobile captures
-```
+| Attendance (Desktop) | Leave Management (Desktop) | Projects (Desktop) |
+| :---: | :---: | :---: |
+| ![Attendance Desktop](docs/screenshots/07-attendance-desktop.png) | ![Leaves Desktop](docs/screenshots/08-leaves-desktop.png) | ![Projects Desktop](docs/screenshots/09-projects-desktop.png) |
+
+| Tasks & Kanban (Desktop) | Analytics & Reports (Desktop) | Account Settings (Desktop) |
+| :---: | :---: | :---: |
+| ![Tasks Desktop](docs/screenshots/10-tasks-desktop.png) | ![Reports Desktop](docs/screenshots/11-reports-desktop.png) | ![Settings Desktop](docs/screenshots/12-settings-desktop.png) |
+
+| Notification Popover (Desktop) | Tablet Dashboard (`768px`) | Mobile Dashboard (`375px`) |
+| :---: | :---: | :---: |
+| ![Notifications Desktop](docs/screenshots/13-notifications-desktop.png) | ![Dashboard Tablet](docs/screenshots/14-dashboard-tablet.png) | ![Dashboard Mobile](docs/screenshots/15-dashboard-mobile.png) |
+
+| Mobile Drawer (`375px`) | Mobile Reports (`375px`) |
+| :---: | :---: |
+| ![Mobile Navigation](docs/screenshots/16-navigation-mobile.png) | ![Mobile Reports](docs/screenshots/17-reports-mobile.png) |
 
 ---
 
-## Database Design
+## 7. Quick Start (Local Development Only)
 
-WorkBoard uses **11 MongoDB collections** managed via Mongoose schemas with schema-level hooks, field redaction (`toJSON`), and query indexes:
-
-| Collection / Model | Key Fields | Primary Relationships & Indexes |
-| :--- | :--- | :--- |
-| **`Users`** (`User`) | `name`, `email`, `passwordHash` (`select: false`), `role`, `isActive`, `lastLoginAt`, `passwordChangedAt`, `tokenVersion` | `1:1` partial unique `employee` → `Employee`; `{ email }` unique, `{ role, isActive }`. |
-| **`Employees`** (`Employee`) | `employeeId`, `firstName`, `lastName`, `email`, `phone`, `profileImage`, `designation`, `employmentType`, `joiningDate`, `employmentStatus`, `workloadLimit`, `address` | `1:1` `user` → `User`, `N:1` `department` → `Department`, self-ref `reportingManager` → `Employee`; text search + `{ department, employmentStatus }`. |
-| **`Departments`** (`Department`) | `name`, `code`, `description`, `isActive` | `departmentHead` → `Employee`; unique `code`, case-insensitive unique `name` collation. |
-| **`Attendances`** (`Attendance`) | `workDate` (`YYYY-MM-DD`), `checkInAt`, `checkOutAt`, `workDurationMinutes`, `status`, `notes` | `employee` → `Employee`; unique compound `{ employee, workDate }`, `{ workDate, status }`. |
-| **`LeaveRequests`** (`LeaveRequest`) | `leaveType`, `startDate`, `endDate`, `totalDays`, `reason`, `status`, `reviewedAt`, `reviewComment` | `employee` → `Employee`, `reviewedBy` → `Employee`; `{ employee, status, startDate }`. |
-| **`Projects`** (`Project`) | `name`, `projectCode`, `description`, `startDate`, `endDate`, `status`, `priority`, `progress` | `owner` → `Employee`, `department` → `Department`; unique `projectCode`, `{ status, priority, endDate }`. |
-| **`ProjectMembers`** (`ProjectMember`) | `role` (`lead` \| `member`), `joinedAt`, `isActive` | `project` → `Project`, `employee` → `Employee`; unique `{ project, employee }`. |
-| **`Tasks`** (`Task`) | `title`, `description`, `priority`, `status`, `dueDate`, `estimatedHours`, `actualHours`, `tags`, `completedAt` | `project` → `Project`, `assignee` → `Employee`, `reporter` → `Employee`; `{ project, status, createdAt }`, `{ assignee, status, dueDate }`. |
-| **`Comments`** (`Comment`) | `content` | `task` → `Task`, `author` → `Employee`; `{ task, createdAt }`. |
-| **`Notifications`** (`Notification`) | `type`, `title`, `message`, `entityType`, `entityId`, `actionPath`, `isRead`, `readAt`, `dedupeKey` | `recipient` → `User`; `{ recipient, createdAt }`, `{ recipient, isRead, createdAt }`, `{ recipient, dedupeKey, createdAt }`. |
-| **`ActivityLogs`** (`ActivityLog`) | `action`, `description` | `actor` → `Employee`, `project` → `Project`, optional `task` → `Task`; `{ project, createdAt }`, `{ task, createdAt }`. |
-
----
-
-## Installation and Setup
-
-### 1. Prerequisites
-
-- **Node.js `v18+`** (verified locally on `v24.15.0`) and **npm**
-- **MongoDB Atlas cluster** with replica set enabled (required for ACID multi-document transactions)
-
-### 2. Clone Repository & Install Dependencies
+See the full setup instructions in [docs/SETUP_GUIDE.md](./docs/SETUP_GUIDE.md).
 
 ```bash
-git clone https://github.com/lokeshwarsura/WorkBoard-.git
-cd WorkBoard-
+# 1. Install dependencies
 npm --prefix server install
 npm --prefix client install
-```
 
-### 3. Configure Environment Files
-
-Copy the templates without committing real credentials:
-
-```bash
-# Backend
+# 2. Configure environment files from templates (never commit .env files)
 cp server/.env.example server/.env
-
-# Frontend (optional locally because Vite proxies /api to http://localhost:5000)
 cp client/.env.example client/.env
+
+# 3. Seed DEVELOPMENT demo accounts & departments (automatically disabled when NODE_ENV=production)
+npm --prefix server run seed
+
+# 4. Run API (port 5000) & Vite SPA (port 5173)
+npm --prefix server run dev
+npm --prefix client run dev
 ```
 
-Required **backend environment variable names** (`server/.env`):
-
-| Variable | Description | Example / Default |
-| :--- | :--- | :--- |
-| `NODE_ENV` | Runtime mode (`development`, `test`, or `production`) | `development` |
-| `PORT` | HTTP server port | `5000` |
-| `CLIENT_URL` | Comma-separated allowed CORS origins (never `*`) | `http://localhost:5173` |
-| `MONGO_URI` | MongoDB Atlas replica-set URI (`/workboard` dev, `/workboard_prod` prod) | `mongodb+srv://...` *(or standard `mongodb://...` hosts)* |
-| `MONGO_TEST_URI` | Optional isolated test DB URI (defaults automatically to `*_test`) | *(empty)* |
-| `JWT_SECRET` | Cryptographic secret (`>= 32` chars required in production) | `<64-char-random-secret>` |
-| `JWT_EXPIRES_IN` | JWT & cookie lifetime | `1d` |
-| `JWT_COOKIE_NAME` | `HttpOnly` auth cookie identifier | `wb_access_token` |
-| `CSRF_COOKIE_NAME` | Double-submit CSRF cookie identifier | `wb_csrf_token` |
-| `COOKIE_SAME_SITE` | Cookie `SameSite` policy | `lax` |
-| `COMPANY_TIMEZONE` | IANA company timezone for attendance & analytics | `Asia/Kolkata` |
-| `ATTENDANCE_LATE_CUTOFF` | 24-hour late arrival cutoff | `09:30` |
-
-Required **frontend environment variable name** (`client/.env`):
-
-- `VITE_API_BASE_URL` — `http://localhost:5000/api` for local dev (or `/api` when hosted with a same-origin proxy rewrite). Never store backend secrets in `VITE_*` variables.
-
-> **Windows Atlas Note:** On Windows environments running Node.js `c-ares` where `mongodb+srv://` lookups fail with `querySrv ECONNREFUSED 127.0.0.1`, use MongoDB Atlas's standard multi-host `mongodb://` connection string in `server/.env`.
+### Seeded Development Demo Accounts (`NODE_ENV=development` Only)
+Defined in [`server/utils/seed.js`](./server/utils/seed.js) strictly for local testing—never enabled in production (`NODE_ENV=production` throws an explicit guard error; use [`server/utils/bootstrapProd.js`](./server/utils/bootstrapProd.js) for production initialization):
+- `admin@workboard.io` (`admin`)
+- `hr@workboard.io` (`hr`)
+- `manager@workboard.io` (`manager`)
+- `employee@workboard.io` (`employee`)
+- Default **local-development** seed password configured inside `seed.js`: `WorkBoard@123`.
 
 ---
 
-## Running the Application
+## 8. Verification, Testing & Honest Project Status
 
-1. **Seed Local Development Data (Development/Test Only — automatically blocked when `NODE_ENV=production`):**
-   ```bash
-   npm --prefix server run seed
-   ```
-   Seeds 3 departments (`ENG`, `HR`, `PROD`) and 4 role accounts (`admin@workboard.io`, `hr@workboard.io`, `manager@workboard.io`, `employee@workboard.io`) using `SEED_DEMO_PASSWORD` or the development fallback password (`WorkBoard@123`).
-
-2. **Start Backend & Frontend Development Servers:**
-   ```bash
-   # Terminal 1 — Express REST API (http://localhost:5000)
-   npm --prefix server run dev
-
-   # Terminal 2 — React + Vite SPA (http://localhost:5173)
-   npm --prefix client run dev
-   ```
-
-3. **Verify Local URLs:**
-   - Application UI: `http://localhost:5173/login`
-   - System Connectivity Page: `http://localhost:5173/status`
-   - API Health & Status Endpoints: `http://localhost:5000/api/health`, `http://localhost:5000/api/status`
+| Check | Command | Current Observed Status | Notes |
+|---|---|---|---|
+| **Frontend UI Tests** | `npm --prefix client test` | **PASSED (`8/8` files, `36/36` tests, `2.93s`)** | Auth, RBAC routes, workforce, attendance/leaves, projects/tasks, analytics, settings, notifications, E2E UI flows |
+| **Frontend Prod Build** | `npm --prefix client run build` | **PASSED (`2310` modules, `4.33s`, `0` warnings)** | `index-*.js` entry bundle `34.34 kB`; lazy `vendor-recharts` `420.70 kB` |
+| **Backend Unit & API Suites** | `npm --prefix server test` | **PARTIAL / ATLAS BLOCKED (`2/12` suites, `22/85` passed)** | `phase2.test.js` & `auth.service.test.js` passed (`22` tests); 10 integration suites (`63` tests) failed with `MongooseServerSelectionError` (`SSL alert number 80` because current workspace IP is not allowlisted in Atlas Network Access). Re-run after updating Atlas IP whitelist. |
+| **Deployment Status** | [`render.yaml`](./render.yaml) & [`client/vercel.json`](./client/vercel.json) | **PENDING LIVE VERIFICATION** | Deployment configs & `bootstrap:prod` are committed; probing `https://workboard-api.onrender.com/api/health` timed out at `25s` (`HTTP_STATUS:000`). |
+| **CodeZero (`Code0`) Evidence** | [`docs/CODE0_USAGE.md`](./docs/CODE0_USAGE.md) | **PENDING DEVELOPER EXECUTION (`0 / 3–5`)** | 6 structured review prompts ready for genuine interactive execution in VS Code; zero fabricated records. |
 
 ---
 
-## API Documentation
+## 9. Documentation Index
 
-Full endpoint specs, request/response envelopes, RBAC permissions, and error codes are documented in **[`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md)**.
-
-| Module | Base Path | Key Capabilities |
-| :--- | :--- | :--- |
-| **System & Health** | `/api/health`, `/api/status` | Live MongoDB Atlas status (`200`/`503`), timezone policy, prod DB metadata redaction |
-| **Auth & Settings** | `/api/auth` | Login, logout, `/me` session restore, Admin/HR user provisioning, `/settings`, `/profile`, `/change-password` |
-| **Departments** | `/api/departments` | Unique code/name CRUD, active headcounts, deactivation & project reference guards |
-| **Employees** | `/api/employees` | Transactional onboarding, `/me`, role-scoped projections, cycle-safe manager checks, status sync |
-| **Attendance** | `/api/attendance` | `Asia/Kolkata` check-in/out, `09:30` late marking, work duration calculation, scoped logs |
-| **Leaves** | `/api/leaves` | Transactional requests, annual/sick/casual balances, overlap blocks, reporting-line approval |
-| **Projects** | `/api/projects` | Code uniqueness, auto owner `lead`, status lifecycle, member workload/leave insights, activity log |
-| **Tasks** | `/api/tasks` | Membership enforcement, `workloadLimit`, leave warnings, role Kanban status rules, comments |
-| **Dashboards** | `/api/dashboard` | `GET /api/dashboard/overview` scoped to `organization`, `team`, or `personal` |
-| **Analytics** | `/api/analytics` | Date-filtered Recharts aggregations (`reports`, `workforce`, `attendance`, `leaves`, `projects`, `workload`) |
-| **Notifications** | `/api/notifications` | Caller-owned alerts, unread count, mark-read, mark-all-read, delete |
+| Document | Purpose |
+|---|---|
+| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | Layered MERN architecture, security model, ACID transactions, domain workflows |
+| [docs/DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md) | Complete schemas, indexes, validation rules, and ER diagram for all 11 collections |
+| [docs/API_DOCUMENTATION.md](./docs/API_DOCUMENTATION.md) | Full REST API specification, role guards, query filters, and error codes |
+| [docs/SETUP_GUIDE.md](./docs/SETUP_GUIDE.md) | Local development installation, env setup, seeding, and test runner commands |
+| [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) | Render + Vercel + Atlas production topology, cookie settings, and bootstrap guide |
+| [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md) | 8–10 minute structured live presentation walkthrough across all four roles |
+| [docs/INTERVIEW_PREPARATION.md](./docs/INTERVIEW_PREPARATION.md) | Technical Q&A defense sheet covering architecture, security, DB design, and testing |
+| [docs/ASSESSMENT_REQUIREMENTS_CHECKLIST.md](./docs/ASSESSMENT_REQUIREMENTS_CHECKLIST.md) | Complete checklist against Frigga Cloud intern evaluation criteria |
+| [docs/CODE0_USAGE.md](./docs/CODE0_USAGE.md) | CodeZero (Code0) VS Code extension prompts and execution log (`PENDING`) |
+| [docs/PHASE_VERIFICATION.md](./docs/PHASE_VERIFICATION.md) | Phase-by-phase build, test, and QA verification ledger |
+| [docs/END_TO_END_TEST_REPORT.md](./docs/END_TO_END_TEST_REPORT.md) | Phase 9 QA audit and responsive Chrome verification summary |
 
 ---
 
-## Testing and Quality Assurance
+## 10. Known Limitations & Scope Boundaries
 
-### Automated Test Suites & Build Commands
-
-```bash
-# Backend unit & isolated Atlas integration suite (uses *_test database cleanly)
-npm --prefix server test
-
-# Frontend Vitest component & route guard suite
-npm --prefix client test
-
-# Frontend Vite production bundle
-npm --prefix client run build
-```
-
-### Verification Summary
-
-| Check Type | Scope & Execution Method | Result Status |
-| :--- | :--- | :--- |
-| **Backend Automated (`Jest + Supertest`)** | Unit tests (`phase2`, `auth.service`, prod bootstrap checks) + integration/security suites (`workboard_test`) covering auth, CSRF, RBAC, ACID transactions, IST timezones, dashboards, settings, notifications, E2E scenarios 1–10 | `12/12` suites, `81/81` tests passed *(see [`docs/END_TO_END_TEST_REPORT.md`](docs/END_TO_END_TEST_REPORT.md))* |
-| **Frontend Automated (`Vitest + RTL`)** | Mocked API/component suites covering login/guards, Admin/HR/Manager/Employee screens, dashboards, reports, settings, notifications, Kanban restrictions | `8/8` files, `31/31` tests passed |
-| **Frontend Production Build (`Vite`)** | Lazy route splitting + Rollup `manualChunks` production bundle | `2310` modules built with `0` warnings (`33.57 kB` entry JS) |
-| **Browser Responsive QA (`Headless Chrome 159`)** | Executed via CDP against local Node + MongoDB Atlas `workboard` across all 4 demo accounts and `1280×800`, `768×1024`, `375×812` viewports | Passed (`0px` overflow, `0` console/page/404/429/500 errors, `17` PNG captures) |
-| **Live Production Deployment Check** | Public Render + Vercel + `workboard_prod` live verification | **Pending External Hosting Setup** *(local/dev verified only; not yet deployed publicly)* |
-| **CodeZero VS Code Activities** | Genuine developer CodeZero prompts and verification in VS Code | **Pending Manual Developer Runs** (`0 / 3–5` logged in [`docs/CODE0_USAGE.md`](docs/CODE0_USAGE.md)) |
-
----
-
-## Security Implementation
-
-- **Token Transport:** `HS256` JWT stored exclusively in **`HttpOnly`** cookie (`wb_access_token`) with `SameSite=Lax` (or configured policy) and `Secure=true` in production; never persisted in `localStorage` or returned in JSON response bodies.
-- **Double-Submit CSRF Protection:** Mutating cookie-authenticated endpoints verify header `X-CSRF-Token` against cookie `wb_csrf_token` using constant-time `crypto.timingSafeEqual`.
-- **Password & Session Revocation:** Passwords are salted and hashed with `bcryptjs` (`12` rounds outside test mode). Logout, password change, role modification, and account deactivation increment `User.tokenVersion` to immediately invalidate stale tokens (`401 SESSION_REVOKED`).
-- **Authorization & Input Safety:** Public `/api/auth/register` is disabled (`404`); privileged fields (`role`, `isActive`, `workloadLimit`, etc.) are rejected on self-service routes (`403 PRIVILEGE_ESCALATION`); inputs are validated via `express-validator`, sanitized with `express-mongo-sanitize`, throttled with `express-rate-limit` (`authLimiter` + `apiLimiter`), hardened via `helmet` and strict CORS origin allowlisting, and scrubbed of internal stack traces and Atlas cluster hostnames in production.
-- **Environment Protection:** `.env` files remain excluded by `.gitignore`, secret values are redacted from logs (`logger.js`), and `seed.js` refuses execution when `NODE_ENV=production`.
-
----
-
-## AI-Assisted Development — CodeZero
-
-- **Planned Role:** Use the **Code0 (CodeZero) VS Code extension** alongside engineering implementation to perform `3–5` genuine code reviews and security/architecture checks, verifying suggestions against automated tests.
-- **Current Honest Status (`0 / 3–5` Executed):** Six ready-to-run review prompts covering Phases 3–8 (`Activities #1–#6`) and the documentation template are prepared in **[`docs/CODE0_USAGE.md`](docs/CODE0_USAGE.md)**. None are marked complete because the actual CodeZero extension sessions remain pending manual developer execution in VS Code; no AI outputs have been fabricated.
-
----
-
-## Deployment
-
-- **Deployment Status:** **`PREPARED`** *(Repository configurations, security templates, `GET /api/status`, and secure bootstrap scripts are ready; external Render, Vercel, and Atlas production provisioning has not yet been executed.)*
-- **Target Architecture:** **Vercel (Hobby)** React SPA with `client/vercel.json` same-origin `/api/*` rewrite proxy → **Render (Free)** Node/Express API (`render.yaml`, `rootDir: server`) → **MongoDB Atlas** isolated `workboard_prod` database with a dedicated least-privilege database user.
-- Full step-by-step setup, environment variables, Render/Vercel configuration, `npm --prefix server run bootstrap:prod` account provisioning, and troubleshooting instructions are documented in **[`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md)**.
-
----
-
-## Known Limitations
-
-- **Hosting & Infrastructure Pending:** WorkBoard is verified locally and against development/test MongoDB Atlas databases; live Vercel + Render public URLs will be added only after external provisioning and post-deploy verification succeed.
-- **Render Free Tier Cold Starts:** Render Free web services hibernate after `15` minutes without traffic, causing an initial `~30–50s` startup delay on the first request after idle periods.
-- **MVP Scope Deferrals:** Forgot-password / email reset links, SMS/push delivery, WebSocket real-time notification streaming (uses `45s` visible-tab header polling), and custom per-employee leave accrual rules are intentionally outside the assessment MVP.
-- **Pending Manual CodeZero Runs:** `Activities #1–#6` in [`docs/CODE0_USAGE.md`](docs/CODE0_USAGE.md) await genuine developer execution in VS Code before assessment submission.
-
----
-
-## Future Improvements
-
-- Real-time notifications via WebSockets (`Socket.IO`) backed by Redis/Mongo adapter.
-- Transactional email integration for password reset tokens and leave decision digests.
-- Per-department holiday calendars and customizable per-employee annual leave accrual policies.
-- Automated GitHub Actions CI pipeline executing Jest, Vitest, and Vite build verification on pull requests.
-
----
-
-## Author and Project Information
-
-- **Author:** Lokeshwar Sura
-- **Project Context:** Software Developer Intern Practical Assessment (Frigga Cloud)
-- **Repository:** [https://github.com/lokeshwarsura/WorkBoard-](https://github.com/lokeshwarsura/WorkBoard-)
-- **License:** ISC (`server/package.json`)
+- Email-based password reset tokens, outbound SMTP/push notifications, and WebSockets are outside MVP scope (`NotificationBell` polls every `45s` on visible tabs).
+- Backend database integration suites require an active MongoDB Atlas replica-set IP allowlist entry for the running workstation IP.
+- Live public URL verification and interactive VS Code CodeZero sessions require developer execution prior to final evaluation handoff.

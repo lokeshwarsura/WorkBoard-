@@ -8,18 +8,24 @@ This document records genuine development activities performed using the **Code0
 
 ## Status Overview
 
-- **Completed Code0 Activities:** `0 / 3–5` *(Pending manual execution in VS Code)*
-- **Next Recommended Action:** Run **3–5 activities** from **Activity #1 through Activity #6** below in the Code0 VS Code extension, review Code0's suggestions, verify any edits with `npm --prefix server test` and `npm --prefix client test`, and record the real outcomes here without fabricating runs.
+- **Completed Code0 Activities:** `0 / 3–5` *(Pending manual developer execution in VS Code — zero sessions fabricated)*
+- **Requirement:** Complete and verify **3–5 genuine Code0 development/review sessions** in the VS Code Code0 extension before final evaluation.
+- **How to Complete and Log Each Session:**
+  1. Open this workspace in **Visual Studio Code** with the **Code0 extension** active.
+  2. Pick 3–5 activities from **Activity #1 through Activity #6** below and submit the prompt (or your refined question) to Code0.
+  3. Record the **actual prompt submitted**, **date**, and **findings/suggestions returned by Code0**.
+  4. Independently verify every recommendation (inspect code lines, add/update tests if appropriate, run `npm --prefix server test`, `npm --prefix client test`, and `npm --prefix client run build`).
+  5. Record the verified **Final Outcome** (`Accepted`, `Modified`, or `Rejected` + test output) below each activity and update the completed counter above (`3 / 5`, `4 / 5`, etc.).
 
 ---
 
 ## Ready-to-Run Code0 Prompts
 
-### Activity #1 – Phase 3 Authentication & RBAC Security Review *(Pending Execution)*
-- **Phase / Branch:** Phase 3 (`main`)
-- **Objective:** Independently review the Phase 3 JWT cookie authentication, CSRF double-submit verification, `User` schema, and RBAC/resource-ownership enforcement for subtle edge cases or security regressions.
+### Activity #1 – Authentication, User Provisioning & RBAC Security Review *(Pending Developer Execution)*
+- **Phase / Branch:** Phase 3 / Final Upgrade (`main`)
+- **Objective:** Independently review JWT cookie authentication (`SameSite=lax|none`, `Secure`), CSRF double-submit verification, `User` schema, atomic `User + Employee` provisioning (`mustChangePassword: true`), soft-delete (`DELETE /api/auth/users/:id`), and RBAC/resource-ownership enforcement for subtle edge cases or security regressions.
 - **Suggested Prompt to Submit in Code0:**
-  > Review `server/models/User.model.js`, `server/utils/jwt.utils.js`, `server/services/auth.service.js`, `server/middleware/auth.middleware.js`, `server/middleware/rbac.middleware.js`, and `server/routes/auth.routes.js`. Check for: (1) passwordHash leakage paths, (2) privilege escalation risks in user creation or role updates, (3) CSRF or HTTP-only cookie flaws, (4) timing attacks or inactive-user bypasses, and (5) missing edge-case tests in `server/tests/auth.integration.test.js`. List concrete findings with file and line references.
+  > Review `server/models/User.model.js`, `server/utils/jwt.utils.js`, `server/services/auth.service.js`, `server/middleware/auth.middleware.js`, `server/middleware/rbac.middleware.js`, and `server/routes/auth.routes.js`. Check for: (1) passwordHash or tokenVersion leakage paths, (2) privilege escalation risks in `provisionUserAccount`, `createEmployee`, role updates, or soft-delete Admin safeguards, (3) CSRF or HTTP-only cross-origin cookie (`COOKIE_SAME_SITE`) flaws, (4) timing attacks or inactive/soft-deleted user bypasses, and (5) edge-case test coverage in `server/tests/auth.integration.test.js` and `server/tests/e2e-security.integration.test.js`. List concrete findings with file and line references.
 - **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
 - **Independent Verification:** _Pending._
 - **Final Outcome:** _Pending._
@@ -33,11 +39,11 @@ This document records genuine development activities performed using the **Code0
 - **Independent Verification:** _Pending._
 - **Final Outcome:** _Pending._
 
-### Activity #3 – Phase 5 Attendance & Leave Management Review *(Pending Execution)*
-- **Phase / Branch:** Phase 5 (`main`)
-- **Objective:** Independently review the Phase 5 Attendance & Leave schemas, company-timezone (`Asia/Kolkata`, `09:30` cutoff) evaluation, MongoDB transaction boundaries, overlapping/quota enforcement, reporting-line leave approval guards, and integration tests.
+### Activity #3 – Attendance & 4-Tier Leave Approval Hierarchy Review *(Pending Developer Execution)*
+- **Phase / Branch:** Phase 5 / Final Upgrade (`main`)
+- **Objective:** Independently review Attendance & Leave schemas, company-timezone (`Asia/Kolkata`, `09:30` cutoff) evaluation, MongoDB transaction & concurrent review guards (`findOneAndUpdate` on `status: 'pending'`), 4-tier leave approval hierarchy (`Employee -> Manager/HR/Admin`, `Manager -> HR/Admin`, `HR -> Admin`, `Admin -> Admin` self-approval exception), `?scope=approvals|oversight`, and integration tests.
 - **Suggested Prompt to Submit in Code0:**
-  > Review `server/models/Attendance.model.js`, `server/models/LeaveRequest.model.js`, `server/utils/timezone.js`, `server/services/attendance.service.js`, `server/services/leave.service.js`, `client/src/pages/AttendancePage.jsx`, and `client/src/pages/LeavesPage.jsx`. Check for: (1) UTC/Asia/Kolkata workDate rollover bugs or late-cutoff off-by-one errors, (2) race conditions in duplicate check-in, overlapping leave requests, or capped leave quota approvals, (3) Manager direct-report vs self-approval authorization flaws, and (4) missing integration or React UI edge-case tests in `server/tests/attendance.integration.test.js`, `server/tests/leave.integration.test.js`, and `client/src/tests/attendance-leave.ui.test.jsx`. Provide concrete findings with file and line references.
+  > Review `server/models/Attendance.model.js`, `server/models/LeaveRequest.model.js`, `server/utils/timezone.js`, `server/services/attendance.service.js`, `server/services/leave.service.js`, `client/src/pages/AttendancePage.jsx`, and `client/src/pages/LeavesPage.jsx`. Check for: (1) UTC/Asia/Kolkata workDate rollover bugs or late-cutoff off-by-one errors, (2) race conditions in duplicate check-in, overlapping leave requests, or concurrent leave approval/rejection, (3) 4-tier leave hierarchy flaws (`evaluateLeaveReviewAuthority`, Admin self-approval vs non-Admin self-approval block, `?scope=oversight` read-only guarantees), and (4) missing integration or React UI edge-case tests in `server/tests/attendance.integration.test.js`, `server/tests/leave.integration.test.js`, and `client/src/tests/attendance-leave.ui.test.jsx`. Provide concrete findings with file and line references.
 - **Code0 Assistance & Suggestions Received:** _Pending developer execution in VS Code._
 - **Independent Verification:** _Pending._
 - **Final Outcome:** _Pending._

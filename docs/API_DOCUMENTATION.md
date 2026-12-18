@@ -84,23 +84,24 @@ Returns runtime health, configured company timezone, late attendance cutoff, and
 ## 2. Authentication & User Access Control (`/api/auth`)
 
 ### Security Strategy
-- **Token Transport:** JWT access tokens (`HS256`, `sub`, `role`, `tv` token version) are stored strictly in an **`HttpOnly` cookie** (`wb_access_token`, `SameSite=lax`, `Secure=true` in production). Tokens are **never** returned in JSON response bodies or stored in `localStorage`.
+- **Token Transport:** JWT access tokens (`HS256`, `sub`, `role`, `tv` token version) are stored strictly in an **`HttpOnly` cookie** (`wb_access_token`, `SameSite` configurable via `COOKIE_SAME_SITE`—`lax` locally or `none` with `Secure=true` for cross-origin Vercel + Render HTTPS in production). Tokens are **never** returned in JSON response bodies or stored in `localStorage`.
 - **CSRF Protection:** Cookie-authenticated mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) require header `X-CSRF-Token` matching cookie `wb_csrf_token` (validated in constant time via `crypto.timingSafeEqual`).
-- **Session Revocation:** `POST /api/auth/logout`, role updates, and account deactivation increment `User.tokenVersion` so captured pre-logout/stale-role tokens are rejected with `401 SESSION_REVOKED`.
-- **Public Registration:** Disabled by design (`/api/auth/register` returns `404`). Only `Admin` and `HR` provision accounts via `POST /api/auth/users`.
+- **Session Revocation:** `POST /api/auth/logout`, password changes, role updates, account deactivation, and soft-deletion increment `User.tokenVersion` so captured pre-logout/stale tokens are rejected with `401 SESSION_REVOKED`.
+- **Public Registration:** Disabled by design (`/api/auth/register` returns `404`). Accounts are provisioned internally by `Admin`, `HR`, or scoped `Manager`s.
+- **First-Login Onboarding:** Provisioned accounts set `mustChangePassword: true`; the SPA redirects authenticated users to `/settings` until they complete `PATCH /api/auth/change-password`.
 
 ### Endpoints
 
 #### `POST /api/auth/login`
-Authenticates an active user, updates `lastLoginAt`, sets `wb_access_token` (`HttpOnly`) and `wb_csrf_token` cookies.
+Authenticates an active non-deleted user (`email` trimmed and lowercased, preserving email dots), updates `lastLoginAt`, sets `wb_access_token` (`HttpOnly`) and `wb_csrf_token` cookies.
 
 - **Auth Required:** No (Rate-limited: `20` requests / `15` min)
 - **Request Body:** `{ "email": "admin@workboard.io", "password": "••••••••" }`
 - **Responses:**
-  - `200 OK` – Returns `{ user, csrfToken }` (never includes `passwordHash` or `accessToken`)
+  - `200 OK` – Returns `{ user, csrfToken }` including `mustChangePassword` and `isProtected` flags (never includes `passwordHash` or `accessToken`)
   - `400 VALIDATION_ERROR` – Missing/invalid email or empty password
   - `401 INVALID_CREDENTIALS` – Generic `"Invalid email or password"`
-  - `403 ACCOUNT_INACTIVE` – Account deactivated
+  - `403 ACCOUNT_INACTIVE` – Account deactivated or soft-deleted
 
 #### `POST /api/auth/logout`
 Revokes the active session (`tokenVersion += 1`) and clears auth/CSRF cookies.
@@ -115,37 +116,43 @@ Restores the current authenticated user's profile and ensures CSRF token availab
 - **Responses:** `200 OK` (`{ user, csrfToken }`), `401 UNAUTHORIZED` / `TOKEN_EXPIRED` / `SESSION_REVOKED`, `403 ACCOUNT_INACTIVE`
 
 #### `GET /api/auth/users`
-Paginated user account listing with search (`?search=`), role (`?role=`), and status (`?isActive=`) filters.
+Paginated non-deleted user account listing with search (`?search=`), role (`?role=`), department (`?department=`), and status (`?isActive=`) filters.
 
 - **Auth Required:** Yes (`Admin`, `HR`)
-- **Responses:** `200 OK` (paginated user list without `passwordHash`), `403 FORBIDDEN`
+- **Responses:** `200 OK` (paginated user list with populated employee summary, excluding `passwordHash`), `403 FORBIDDEN`
 
 #### `POST /api/auth/users`
-Creates a new user account. Defaults strictly to `employee`. `HR` attempts to pass elevated roles (`admin`, `hr`, `manager`) are rejected with `403 PRIVILEGE_ESCALATION`.
+Atomically provisions a new `User` (`mustChangePassword: true`) and linked `Employee` profile (generating a unique `WB-XXX` `employeeId` when omitted). `Admin` may assign `admin`, `hr`, `manager`, or `employee`; `HR` is strictly limited to creating `employee` accounts (`403 PRIVILEGE_ESCALATION` on elevated roles).
 
 - **Auth Required:** Yes (`Admin`, `HR`) + `X-CSRF-Token`
-- **Request Body:** `{ "name": "Kavya Reddy", "email": "kavya@workboard.io", "password": "StrongPassword1!", "role": "employee" }`
-- **Responses:** `201 Created`, `400 VALIDATION_ERROR`, `403 FORBIDDEN` / `PRIVILEGE_ESCALATION`, `409 DUPLICATE_EMAIL`
+- **Request Body:** `{ "name": "Kavya Reddy", "email": "kavya@workboard.io", "password": "TempPassword1!", "role": "employee", "department": "<departmentId>", "designation": "Software Engineer", "reportingManager": "<managerEmployeeId>" }`
+- **Responses:** `201 Created` (`{ user, employee }`), `400 VALIDATION_ERROR`, `403 FORBIDDEN` / `PRIVILEGE_ESCALATION`, `409 DUPLICATE_EMAIL` / `DUPLICATE_EMPLOYEE_ID`
 
 #### `GET /api/auth/users/:id`
-Fetches a user record enforcing resource-level ownership (`Admin`, `HR`, or the user's own `id`).
+Fetches a non-deleted user record enforcing resource-level ownership (`Admin`, `HR`, or the user's own `id`).
 
 - **Auth Required:** Yes (`Admin`, `HR`, or Self)
 - **Responses:** `200 OK`, `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 USER_NOT_FOUND`
 
 #### `PATCH /api/auth/users/:id/role`
-Updates a user's role (`admin`, `hr`, `manager`, `employee`) and revokes stale sessions (`tokenVersion += 1`). Admin cannot demote themselves.
+Updates a user's role (`admin`, `hr`, `manager`, `employee`) and revokes stale sessions (`tokenVersion += 1`). Blocks self-demotion, demoting `isProtected` accounts (`403 PROTECTED_ADMIN_ACCOUNT`), and demoting the last active Admin (`409 PROTECTED_ADMIN_ACCOUNT`).
 
 - **Auth Required:** Yes (`Admin` only) + `X-CSRF-Token`
 - **Request Body:** `{ "role": "manager" }`
-- **Responses:** `200 OK`, `400 CANNOT_DEMOTE_SELF` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 USER_NOT_FOUND`
+- **Responses:** `200 OK`, `400 CANNOT_DEMOTE_SELF` / `VALIDATION_ERROR`, `403 FORBIDDEN` / `PROTECTED_ADMIN_ACCOUNT`, `404 USER_NOT_FOUND`, `409 PROTECTED_ADMIN_ACCOUNT`
 
 #### `PATCH /api/auth/users/:id/status`
-Activates or deactivates an account (`isActive: boolean`) and revokes sessions when deactivated. Admin cannot deactivate themselves.
+Activates or deactivates an account (`isActive: boolean`) and revokes sessions when deactivated. Blocks self-deactivation, deactivating protected Admin accounts, and deactivating the last active Admin.
 
 - **Auth Required:** Yes (`Admin` only) + `X-CSRF-Token`
 - **Request Body:** `{ "isActive": false }`
-- **Responses:** `200 OK`, `400 CANNOT_DEACTIVATE_SELF`, `403 FORBIDDEN`, `404 USER_NOT_FOUND`
+- **Responses:** `200 OK`, `400 CANNOT_DEACTIVATE_SELF`, `403 FORBIDDEN` / `PROTECTED_ADMIN_ACCOUNT`, `404 USER_NOT_FOUND`, `409 PROTECTED_ADMIN_ACCOUNT`
+
+#### `DELETE /api/auth/users/:id`
+Soft-deletes a user profile inside a MongoDB ACID transaction: sets `User.isDeleted = true`, `isActive = false`, increments `tokenVersion`, sets linked `Employee.employmentStatus = "terminated"` & `isDeleted = true`, deactivates active `ProjectMember` memberships, and clears `departmentHead` / `reportingManager` links while preserving historical audit/attendance/leave records. Blocks self-deletion (`400 CANNOT_DELETE_SELF`), `isProtected` accounts (`403 PROTECTED_ADMIN_ACCOUNT`), and deleting the last active Admin (`409 PROTECTED_ADMIN_ACCOUNT`).
+
+- **Auth Required:** Yes (`Admin` only) + `X-CSRF-Token`
+- **Responses:** `200 OK` (`{ deleted: true, softDeleted: true, id, employeeId }`), `400 INVALID_ID` / `CANNOT_DELETE_SELF`, `403 FORBIDDEN` / `PROTECTED_ADMIN_ACCOUNT`, `404 USER_NOT_FOUND`, `409 PROTECTED_ADMIN_ACCOUNT`
 
 ---
 
@@ -170,17 +177,17 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 ## 4. Employee Management (`/api/employees`)
 
 ### Permissions & Field Scoping
-- **`Admin`, `HR`:** Full directory visibility, employee creation (`POST`), profile updates (`PATCH`), and status changes (`PATCH /:id/status`; HR cannot modify an Admin user's status).
-- **`Manager`:** Views full details (including `phone`, `address`) for self and direct reports (`?scope=team`), and directory-safe projection for other peers (`403` on mutations).
+- **`Admin`, `HR`:** Full directory visibility, employee creation (`POST`), profile updates (`PATCH`), and status changes (`PATCH /:id/status`; HR cannot modify an Admin user's status). `Admin` may assign `admin`/`hr`/`manager`/`employee` roles on creation; `HR` may create `employee` accounts only.
+- **`Manager`:** Views full details (including `phone`, `address`) for self and direct reports (`?scope=team`), directory-safe projection for other peers, and may create new `employee` accounts strictly locked to their own `department` and reporting directly to themselves (`reportingManager === managerEmployee._id`).
 - **`Employee`:** Views complete personal profile (`GET /api/employees/me` or own ID) and directory-safe projection for peers without personal `phone`/`address` (`403` on mutations).
 - **`DELETE /api/employees/:id`:** `Admin` only (blocks deleting self, department heads, or managers with direct reports).
 
 ### Endpoints
 
-- **`GET /api/employees`** — Paginated directory supporting `?search=` (name, email, employeeId, designation), `?department=`, `?employmentStatus=`, `?employmentType=`, `?scope=team`, `?sortBy=joiningDate|firstName|employeeId`, `?sortOrder=asc|desc`.
+- **`GET /api/employees`** — Paginated non-deleted directory supporting `?search=` (name, email, employeeId, designation), `?department=`, `?role=`, `?employmentStatus=`, `?employmentType=`, `?scope=team`, `?sortBy=joiningDate|firstName|employeeId`, `?sortOrder=asc|desc`.
 - **`GET /api/employees/me`** — Returns the authenticated caller's complete linked Employee profile (`404 EMPLOYEE_PROFILE_NOT_FOUND` if unlinked).
 - **`GET /api/employees/:id`** — Role-scoped employee profile (`400 INVALID_ID`, `404 EMPLOYEE_NOT_FOUND`).
-- **`POST /api/employees`** — Atomically creates `User` (defaulting strictly to `employee` role, rejecting HR elevation with `403 PRIVILEGE_ESCALATION`) and `Employee` inside a MongoDB ACID transaction (`201`). Validates active `department`, `reportingManager`, and safe `http(s)`/`/` `profileImage` URLs, never returning `password` or `passwordHash`.
+- **`POST /api/employees`** *(Admin, HR, Manager + `X-CSRF-Token`)* — Atomically creates `User` (`mustChangePassword: true`) and `Employee` (auto-generating `WB-XXX` `employeeId` when omitted) inside a MongoDB ACID transaction (`201`). Validates active `department`, `reportingManager`, and safe `http(s)`/`/` `profileImage` URLs, never returning `password` or `passwordHash`. Rejects HR/Manager privilege escalation (`403 PRIVILEGE_ESCALATION`) and out-of-team Manager creation (`403 FORBIDDEN`).
 - **`PATCH /api/employees/:id`** — Updates employee fields inside a transaction, prevents circular `reportingManager` hierarchies (`400 CIRCULAR_REPORTING_HIERARCHY`), and synchronizes `User.name` / `User.email`. Blocks changing `role` or `password` (`403`).
 - **`PATCH /api/employees/:id/status`** — `{ "employmentStatus": "active" | "inactive" | "terminated" }`. Atomically syncs `User.isActive`, increments `User.tokenVersion` to immediately revoke sessions, and deactivates active `ProjectMember` rows for inactive/terminated employees.
 - **`DELETE /api/employees/:id`** — Blocks `409 EMPLOYEE_IS_DEPARTMENT_HEAD`, `EMPLOYEE_HAS_DIRECT_REPORTS`, or `EMPLOYEE_HAS_REFERENCES` (projects, memberships, tasks, attendance, leaves, comments, activity history); when unreferenced, deletes both `Employee` and linked `User` inside a transaction.
@@ -207,20 +214,26 @@ Activates or deactivates an account (`isActive: boolean`) and revokes sessions w
 
 ## 6. Leave Management (`/api/leaves`)
 
-### Quota, Overlap & Approval Rules
+### Quota, Overlap & Hierarchy Approval Rules
 - **Leave Types:** `annual` (18 days/year), `sick` (10 days/year), `casual` (8 days/year), plus uncapped `unpaid` and `other`.
-- **Transactional Integrity:** Submissions (`POST /api/leaves`), approvals/rejections (`PATCH /:id/approve|reject`), and cancellations (`PATCH /:id/cancel`) execute inside MongoDB ACID transactions (`runInTransaction`), blocking overlapping `pending` or `approved` dates (`409 OVERLAPPING_LEAVE_REQUEST`) and capped-type quota exhaustion (`400 INSUFFICIENT_LEAVE_BALANCE`).
-- **Permissions:** Self-approval/self-rejection is strictly blocked (`403 SELF_LEAVE_REVIEW_FORBIDDEN`) across all roles. `Admin`/`HR` may review any other employee's pending request; `Manager` may review only direct reports (`reportingManager === managerEmployee._id`); `Employee` may cancel only their own `pending` requests.
+- **Transactional & Concurrency Integrity:** Submissions (`POST /api/leaves`), approvals/rejections (`PATCH /:id/approve|reject`), and cancellations (`PATCH /:id/cancel`) execute inside MongoDB ACID transactions (`runInTransaction`), blocking overlapping `pending` or `approved` dates (`409 OVERLAPPING_LEAVE_REQUEST`) and capped-type quota exhaustion (`400 INSUFFICIENT_LEAVE_BALANCE`). Reviews perform an atomic conditional update on `status: 'pending'` returning `409 INVALID_LEAVE_STATUS_TRANSITION` if processed concurrently.
+- **4-Tier Approval Hierarchy:**
+  - `Employee` leave → assigned `Reporting Manager`, `HR`, or `Admin` (higher authorities do not need to wait for Manager sign-off).
+  - `Manager` leave → `HR` or `Admin`.
+  - `HR` leave → `Admin`.
+  - `Admin` leave → `Admin` (explicit self-approval exception).
+  - Self-approval/rejection is blocked (`403 SELF_LEAVE_REVIEW_FORBIDDEN`) for `HR`, `Manager`, and `Employee`. Records `reviewedBy`, `reviewedByRole`, `reviewedAt`, and `reviewComment`.
+  - `Employee` may cancel only their own `pending` requests.
 
 ### Endpoints
 
 - **`POST /api/leaves`** *(Auth + `X-CSRF-Token`)* — Body `{ "leaveType", "startDate", "endDate", "reason" }`. Returns `201` with `{ leaveRequest, balances }`. Rejects invalid ranges (`400 INVALID_DATE_RANGE`), overlaps (`409`), and insufficient quota (`400`).
 - **`GET /api/leaves/balances`** *(Auth)* — Returns annual quota usage `{ year, employeeId, balances }` (`allocated`, `used`, `pending`, `remaining`, `availableAfterPending`, `isCapped`). Optional `?employeeId=&year=` enforces Admin/HR/self/direct-Manager authorization.
 - **`GET /api/leaves/my`** *(alias `/api/leaves/me`, Auth)* — Paginated personal leave requests supporting `?status=`, `?leaveType=`, `?startDate=`, `?endDate=`, `?page=`, `?limit=`.
-- **`GET /api/leaves`** *(Admin, HR, Manager)* — Organization-wide (`Admin`/`HR`) or direct-report (`Manager`) leave queue with `?status=`, `?leaveType=`, `?department=`, `?employee=`, `?startDate=`, `?endDate=`, `?page=`, `?limit=`.
-- **`GET /api/leaves/:id`** *(Admin, HR, Self, Direct-Report Manager)* — Fetches a single leave request.
-- **`PATCH /api/leaves/:id/approve`** *(Admin, HR, Manager + `X-CSRF-Token`)* — Approves a pending request with optional `{ "reviewComment": "..." }`.
-- **`PATCH /api/leaves/:id/reject`** *(Admin, HR, Manager + `X-CSRF-Token`)* — Rejects a pending request with optional `{ "reviewComment": "..." }`.
+- **`GET /api/leaves`** *(Admin, HR, Manager)* — Supports `?scope=approvals` (default: requests the caller has authority to approve/reject, excluding Manager peer/HR requests) or `?scope=oversight` (read-only organization view for `Admin`/`HR`, returning `canReview: false` on unauthorized rows, e.g. `HR` viewing `HR`/`Admin` requests). Supports `?status=`, `?leaveType=`, `?department=`, `?employee=`, `?startDate=`, `?endDate=`, `?page=`, `?limit=`.
+- **`GET /api/leaves/:id`** *(Admin, HR, Self, Direct-Report Employee's Manager)* — Fetches a single leave request including `canReview` and `expectedApprover` metadata.
+- **`PATCH /api/leaves/:id/approve`** *(Authorized Reviewer + `X-CSRF-Token`)* — Approves a pending request with optional `{ "reviewComment": "..." }`, capturing `reviewedByRole`.
+- **`PATCH /api/leaves/:id/reject`** *(Authorized Reviewer + `X-CSRF-Token`)* — Rejects a pending request with optional `{ "reviewComment": "..." }`, capturing `reviewedByRole`.
 - **`PATCH /api/leaves/:id/cancel`** *(Owner + `X-CSRF-Token`)* — Cancels the caller's own `pending` leave request and restores pending quota availability (`409 INVALID_LEAVE_STATUS_TRANSITION` if already reviewed).
 
 ---
