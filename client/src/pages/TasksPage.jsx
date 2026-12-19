@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -66,6 +66,9 @@ export default function TasksPage() {
       .catch(() => {});
   }, []);
 
+  const filterKey = `${scope}|${debouncedSearch}|${projectFilter}|${statusFilter}|${priorityFilter}|${overdueOnly}`;
+  const prevFilterKeyRef = useRef(filterKey);
+
   const loadTasks = useCallback(
     async (targetPage = page) => {
       setLoading(true);
@@ -101,19 +104,15 @@ export default function TasksPage() {
   );
 
   useEffect(() => {
-    setPage(1);
-  }, [
-    scope,
-    debouncedSearch,
-    projectFilter,
-    statusFilter,
-    priorityFilter,
-    overdueOnly,
-  ]);
-
-  useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     loadTasks(page);
-  }, [loadTasks, page]);
+  }, [filterKey, loadTasks, page]);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;

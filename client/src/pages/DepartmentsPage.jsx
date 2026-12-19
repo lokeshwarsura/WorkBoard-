@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -51,6 +51,9 @@ export default function DepartmentsPage() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [processing, setProcessing] = useState(false);
 
+  const filterKey = `${debouncedSearch}|${statusFilter}|${sortBy}`;
+  const prevFilterKeyRef = useRef(filterKey);
+
   const loadDepartments = useCallback(
     async (targetPage = page) => {
       setLoading(true);
@@ -76,8 +79,15 @@ export default function DepartmentsPage() {
   );
 
   useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     loadDepartments(page);
-  }, [loadDepartments, page]);
+  }, [filterKey, loadDepartments, page]);
 
   const handleConfirmExecute = async () => {
     if (!confirmAction) return;
@@ -90,8 +100,11 @@ export default function DepartmentsPage() {
         await deleteDepartmentRequest(department.id);
         setNotice(`Deleted department ${department.name}.`);
         setConfirmAction(null);
-        await loadDepartments(1);
-        setPage(1);
+        if (page !== 1) {
+          setPage(1);
+        } else {
+          await loadDepartments(1);
+        }
       } else if (type === 'status') {
         const updated = await updateDepartmentStatusRequest(
           department.id,

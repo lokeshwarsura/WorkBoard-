@@ -341,10 +341,10 @@ const listTasks = async ({
     }
 
     const [ownedProjects, memberships] = await Promise.all([
-      Project.find({ owner: actorEmployee._id }).select('_id'),
-      ProjectMember.find({ employee: actorEmployee._id, isActive: true }).select(
-        'project'
-      ),
+      Project.find({ owner: actorEmployee._id }).select('_id').lean(),
+      ProjectMember.find({ employee: actorEmployee._id, isActive: true })
+        .select('project')
+        .lean(),
     ]);
     const accessibleProjectIds = Array.from(
       new Set([
@@ -415,6 +415,7 @@ const listTasks = async ({
         .sort({ [safeSortField]: safeSortDir, _id: 1 })
         .skip((safePage - 1) * safeLimit)
         .limit(safeLimit)
+        .lean()
     ),
     Task.countDocuments(filter),
   ]);
@@ -438,7 +439,7 @@ const getTaskById = async ({ actor, taskId }) => {
     throw new AppError('Invalid task ID format', 400, 'INVALID_ID');
   }
 
-  const task = await populateTaskQuery(Task.findById(taskId));
+  const task = await populateTaskQuery(Task.findById(taskId).lean());
   if (!task) {
     throw new AppError('Task not found', 404, 'TASK_NOT_FOUND');
   }
@@ -1086,7 +1087,8 @@ const getTaskComments = async ({ actor, taskId }) => {
 
   const comments = await Comment.find({ task: task._id })
     .populate('author', 'employeeId firstName lastName email designation')
-    .sort({ createdAt: 1 });
+    .sort({ createdAt: 1 })
+    .lean();
 
   return comments.map((c) => ({
     id: c._id.toString(),
@@ -1205,7 +1207,8 @@ const getTaskActivity = async ({ actor, taskId }) => {
   const logs = await ActivityLog.find({ task: task._id })
     .populate('actor', 'employeeId firstName lastName designation')
     .sort({ createdAt: -1 })
-    .limit(50);
+    .limit(50)
+    .lean();
 
   return logs.map((log) => ({
     id: log._id.toString(),

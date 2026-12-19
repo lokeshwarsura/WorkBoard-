@@ -107,6 +107,7 @@ leaveRequestSchema.pre('validate', function validateLeaveDates(next) {
 });
 
 leaveRequestSchema.index({ employee: 1, status: 1, startDate: 1 });
+leaveRequestSchema.index({ employee: 1, createdAt: -1 });
 leaveRequestSchema.index({ status: 1, createdAt: -1 });
 leaveRequestSchema.index({ startDate: 1, endDate: 1, status: 1 });
 

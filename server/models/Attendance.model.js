@@ -70,6 +70,7 @@ attendanceSchema.pre('validate', function validateCheckOutOrder(next) {
 // Guarantee at most one attendance record per employee per company workday
 attendanceSchema.index({ employee: 1, workDate: 1 }, { unique: true });
 attendanceSchema.index({ workDate: -1, status: 1 });
+attendanceSchema.index({ workDate: -1, checkInAt: -1, _id: 1 });
 attendanceSchema.index({ employee: 1, checkInAt: -1 });
 
 const Attendance = mongoose.model('Attendance', attendanceSchema);

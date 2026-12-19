@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -27,6 +27,7 @@ import { listDepartmentsRequest } from '../services/departmentService';
 import { listEmployeesRequest } from '../services/employeeService';
 import ConfirmModal from '../components/common/ConfirmModal';
 import StatusBadge from '../components/common/StatusBadge';
+import useDebounce from '../hooks/useDebounce';
 import {
   ROLE_BADGE_VARIANTS,
   ROLE_LABELS,
@@ -74,6 +75,7 @@ export default function UsersPage() {
   const [managers, setManagers] = useState([]);
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [roleFilter, setRoleFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -92,25 +94,31 @@ export default function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const managersLoadedRef = useRef(false);
+
   useEffect(() => {
-    Promise.all([
-      listDepartmentsRequest({ limit: 100, isActive: true }).catch(() => ({
-        data: [],
-      })),
-      listEmployeesRequest({ limit: 100, employmentStatus: 'active' }).catch(
-        () => ({ data: [] })
-      ),
-    ]).then(([deptRes, empRes]) => {
-      const activeDepts = deptRes?.data || [];
-      setDepartments(activeDepts);
-      setManagers(empRes?.data || []);
-      if (activeDepts.length > 0) {
-        setCreateForm((prev) =>
-          prev.department ? prev : { ...prev, department: activeDepts[0].id }
-        );
-      }
-    });
+    listDepartmentsRequest({ limit: 100, isActive: true })
+      .catch(() => ({ data: [] }))
+      .then((deptRes) => {
+        const activeDepts = deptRes?.data || [];
+        setDepartments(activeDepts);
+        if (activeDepts.length > 0) {
+          setCreateForm((prev) =>
+            prev.department ? prev : { ...prev, department: activeDepts[0].id }
+          );
+        }
+      });
   }, []);
+
+  useEffect(() => {
+    if (!showCreateModal || managersLoadedRef.current) return;
+    managersLoadedRef.current = true;
+    listEmployeesRequest({ limit: 100, employmentStatus: 'active' })
+      .then((empRes) => setManagers(empRes?.data || []))
+      .catch(() => {
+        managersLoadedRef.current = false;
+      });
+  }, [showCreateModal]);
 
   const loadUsers = useCallback(
     async (page = 1) => {
@@ -120,7 +128,7 @@ export default function UsersPage() {
         const res = await listUsersRequest({
           page,
           limit: 10,
-          search: search.trim() || undefined,
+          search: debouncedSearch.trim() || undefined,
           role: roleFilter || undefined,
           department: departmentFilter || undefined,
           isActive: statusFilter || undefined,
@@ -133,7 +141,7 @@ export default function UsersPage() {
         setLoading(false);
       }
     },
-    [search, roleFilter, departmentFilter, statusFilter]
+    [debouncedSearch, roleFilter, departmentFilter, statusFilter]
   );
 
   useEffect(() => {

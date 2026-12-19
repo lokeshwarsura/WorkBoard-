@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -76,6 +76,9 @@ export default function EmployeesPage() {
       .catch(() => {});
   }, []);
 
+  const filterKey = `${debouncedSearch}|${departmentFilter}|${roleFilter}|${statusFilter}|${typeFilter}|${scope}|${sortBy}|${sortOrder}`;
+  const prevFilterKeyRef = useRef(filterKey);
+
   const loadEmployees = useCallback(
     async (targetPage = page) => {
       setLoading(true);
@@ -116,8 +119,15 @@ export default function EmployeesPage() {
   );
 
   useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     loadEmployees(page);
-  }, [loadEmployees, page]);
+  }, [filterKey, loadEmployees, page]);
 
   const handleClearFilters = () => {
     setSearch('');
@@ -562,6 +572,7 @@ export default function EmployeesPage() {
         isOpen={modalState.open}
         mode={modalState.mode}
         initialEmployee={modalState.employee}
+        preloadedDepartments={departments}
         onClose={() =>
           setModalState({ open: false, mode: 'create', employee: null })
         }
@@ -572,8 +583,11 @@ export default function EmployeesPage() {
               ? `Updated profile for ${saved.fullName}.`
               : `Created employee ${saved.fullName} (${saved.employeeId}).`
           );
-          await loadEmployees(modalState.mode === 'edit' ? page : 1);
-          if (modalState.mode === 'create') setPage(1);
+          if (modalState.mode === 'create' && page !== 1) {
+            setPage(1);
+          } else {
+            await loadEmployees(modalState.mode === 'edit' ? page : 1);
+          }
         }}
       />
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CalendarDays,
@@ -112,22 +112,49 @@ export default function LeavesPage() {
     loadBalances();
   }, [loadBalances]);
 
+  const reviewOptionsLoadedRef = useRef(false);
+
   useEffect(() => {
-    if (!canReviewLeaves) return;
+    if (
+      !canReviewLeaves ||
+      (activeTab !== 'team' && activeTab !== 'oversight') ||
+      reviewOptionsLoadedRef.current
+    ) {
+      return;
+    }
+    reviewOptionsLoadedRef.current = true;
+
+    let failed = false;
+    const requests = [
+      listEmployeesRequest({
+        limit: 100,
+        scope: isManager ? 'team' : 'all',
+      })
+        .then((res) => setEmployees(res.data || []))
+        .catch(() => {
+          failed = true;
+        }),
+    ];
 
     if (isPrivileged) {
-      listDepartmentsRequest({ limit: 100 })
-        .then((res) => setDepartments(res.data || []))
-        .catch(() => {});
+      requests.push(
+        listDepartmentsRequest({ limit: 100 })
+          .then((res) => setDepartments(res.data || []))
+          .catch(() => {
+            failed = true;
+          })
+      );
     }
 
-    listEmployeesRequest({
-      limit: 100,
-      scope: isManager ? 'team' : 'all',
-    })
-      .then((res) => setEmployees(res.data || []))
-      .catch(() => {});
-  }, [canReviewLeaves, isPrivileged, isManager]);
+    Promise.all(requests).finally(() => {
+      if (failed) {
+        reviewOptionsLoadedRef.current = false;
+      }
+    });
+  }, [activeTab, canReviewLeaves, isPrivileged, isManager]);
+
+  const filterKey = `${activeTab}|${statusFilter}|${leaveTypeFilter}|${startDateFilter}|${endDateFilter}|${departmentFilter}|${employeeFilter}`;
+  const prevFilterKeyRef = useRef(filterKey);
 
   const loadLeaves = useCallback(
     async (targetPage = page) => {
@@ -185,20 +212,15 @@ export default function LeavesPage() {
   );
 
   useEffect(() => {
-    setPage(1);
-  }, [
-    activeTab,
-    statusFilter,
-    leaveTypeFilter,
-    startDateFilter,
-    endDateFilter,
-    departmentFilter,
-    employeeFilter,
-  ]);
-
-  useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     loadLeaves(page);
-  }, [loadLeaves, page]);
+  }, [filterKey, loadLeaves, page]);
 
   const handleOpenApplyModal = () => {
     setApplyForm({

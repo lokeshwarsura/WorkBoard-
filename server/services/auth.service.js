@@ -27,6 +27,17 @@ const DUMMY_BCRYPT_HASH =
 const normalizeEmail = (email) =>
   typeof email === 'string' ? email.trim().toLowerCase() : '';
 
+const executeLeanQuery = (query, selectFields = null) => {
+  let cursor = query;
+  if (selectFields && cursor && typeof cursor.select === 'function') {
+    cursor = cursor.select(selectFields);
+  }
+  if (cursor && typeof cursor.lean === 'function') {
+    cursor = cursor.lean();
+  }
+  return cursor;
+};
+
 const sanitizeUser = (user) => {
   if (!user) return null;
 
@@ -196,7 +207,10 @@ const getCurrentUser = async (userId) => {
     throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
   }
 
-  const user = await User.findById(userId);
+  const user = await executeLeanQuery(
+    User.findById(userId),
+    'name email role employee isActive mustChangePassword isProtected isDeleted passwordChangedAt lastLoginAt createdAt updatedAt'
+  );
   if (!user || user.isDeleted) {
     throw new AppError('Authenticated user not found', 401, 'UNAUTHORIZED');
   }
@@ -218,7 +232,10 @@ const getCurrentUser = async (userId) => {
 const verifyUserSessionFromToken = async (token) => {
   const decoded = verifyAccessToken(token);
 
-  const user = await User.findById(decoded.sub).select('+tokenVersion');
+  const user = await executeLeanQuery(
+    User.findById(decoded.sub),
+    'name email role employee isActive mustChangePassword isProtected isDeleted passwordChangedAt lastLoginAt createdAt updatedAt +tokenVersion'
+  );
   if (!user || user.isDeleted) {
     throw new AppError('Authenticated user not found', 401, 'UNAUTHORIZED');
   }
@@ -545,22 +562,40 @@ const listUsers = async ({
   const safeLimit = Math.min(50, Math.max(1, Number(limit) || 10));
   const filter = { isDeleted: { $ne: true } };
 
-  if (department) {
-    const deptEmployees = await Employee.find({
-      department,
-      isDeleted: { $ne: true },
-    }).select('_id');
+  const trimmedSearch =
+    search && typeof search === 'string' && search.trim() ? search.trim() : '';
+
+  const [deptEmployees, matchingEmployees] = await Promise.all([
+    department
+      ? Employee.find({
+          department,
+          isDeleted: { $ne: true },
+        })
+          .select('_id')
+          .lean()
+      : Promise.resolve(null),
+    trimmedSearch
+      ? (() => {
+          const escaped = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const regex = new RegExp(escaped, 'i');
+          return Employee.find({
+            isDeleted: { $ne: true },
+            $or: [{ employeeId: regex }, { designation: regex }],
+          })
+            .select('_id')
+            .lean();
+        })()
+      : Promise.resolve(null),
+  ]);
+
+  if (deptEmployees) {
     filter.employee = { $in: deptEmployees.map((e) => e._id) };
   }
 
-  if (search && typeof search === 'string' && search.trim()) {
-    const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (trimmedSearch) {
+    const escaped = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(escaped, 'i');
-    const matchingEmployees = await Employee.find({
-      isDeleted: { $ne: true },
-      $or: [{ employeeId: regex }, { designation: regex }],
-    }).select('_id');
-    const matchedEmpIds = matchingEmployees.map((e) => e._id);
+    const matchedEmpIds = (matchingEmployees || []).map((e) => e._id);
 
     filter.$or = [
       { name: regex },
@@ -592,7 +627,8 @@ const listUsers = async ({
       })
       .sort({ createdAt: -1 })
       .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit),
+      .limit(safeLimit)
+      .lean(),
     User.countDocuments(filter),
   ]);
 
@@ -626,7 +662,10 @@ const getUserById = async ({ actor, targetUserId }) => {
     );
   }
 
-  const user = await User.findById(targetUserId);
+  const user = await executeLeanQuery(
+    User.findById(targetUserId),
+    'name email role employee isActive mustChangePassword isProtected isDeleted passwordChangedAt lastLoginAt createdAt updatedAt'
+  );
   if (!user || user.isDeleted) {
     throw new AppError('User not found', 404, 'USER_NOT_FOUND');
   }

@@ -111,6 +111,17 @@ const evaluateLeaveReviewAuthority = ({
   const assignedManagerId = toIdString(applicantEmp.reportingManager);
   const expectedApprover = getExpectedApproverLabel(applicantRole);
 
+  if (!leaveDoc?.employee || applicantEmp.isDeleted === true) {
+    return {
+      canReview: false,
+      applicantRole,
+      expectedApprover,
+      errorCode: 'EMPLOYEE_DELETED',
+      errorMessage:
+        'Cannot review a leave request belonging to a deleted employee profile',
+    };
+  }
+
   const actorEmpIdStr = toIdString(actorEmployeeId);
   const actorUserIdStr = toIdString(actor?.id);
 
@@ -279,7 +290,7 @@ const populateLeaveQuery = (query) =>
     .populate({
       path: 'employee',
       select:
-        'employeeId firstName lastName email designation department reportingManager employmentStatus user',
+        'employeeId firstName lastName email designation department reportingManager employmentStatus isDeleted user',
       populate: [
         {
           path: 'department',
@@ -331,8 +342,10 @@ const resolveActorEmployee = async (
 
 const resolveOptionalActorEmployeeId = async (actor, session = null) => {
   if (!actor) return null;
-  if (actor.employee) return actor.employee;
-  let query = Employee.findOne({ user: actor.id }).select('_id');
+  if (actor.employee && mongoose.Types.ObjectId.isValid(String(actor.employee))) {
+    return new mongoose.Types.ObjectId(String(actor.employee));
+  }
+  let query = Employee.findOne({ user: actor.id }).select('_id').lean();
   if (session) query = query.session(session);
   const employee = await query;
   return employee ? employee._id : null;
@@ -360,7 +373,9 @@ const computeEmployeeLeaveBalances = async (
     status: { $in: [LEAVE_STATUS.APPROVED, LEAVE_STATUS.PENDING] },
     startDate: { $lte: yearEnd },
     endDate: { $gte: yearStart },
-  }).select('leaveType status startDate endDate');
+  })
+    .select('leaveType status startDate endDate')
+    .lean();
 
   if (session) query = query.session(session);
   const leaves = await query;
@@ -585,9 +600,9 @@ const getLeaveBalances = async ({ actor, employeeId = '', year = '' }) => {
       throw new AppError('Invalid employee ID format', 400, 'INVALID_ID');
     }
 
-    const targetEmployee = await Employee.findById(employeeId).select(
-      '_id reportingManager'
-    );
+    const targetEmployee = await Employee.findById(employeeId)
+      .select('_id reportingManager')
+      .lean();
     if (!targetEmployee) {
       throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
     }
@@ -695,6 +710,7 @@ const executeLeaveListQuery = async ({
         .sort({ [safeSortField]: safeSortDir, _id: 1 })
         .skip((safePage - 1) * safeLimit)
         .limit(safeLimit)
+        .lean()
     ),
     LeaveRequest.countDocuments(filter),
   ]);
@@ -713,18 +729,18 @@ const executeLeaveListQuery = async ({
 const resolveApprovableEmployeeIds = async ({ actor, actorEmployeeId }) => {
   if (!actor) return [];
 
+  // Admin can review all employee, manager, HR, and Admin leaves; null signals unrestricted scope
   if (actor.role === ROLES.ADMIN) {
-    const allEmployees = await Employee.find({
-      isDeleted: { $ne: true },
-    }).select('_id');
-    return allEmployees.map((e) => e._id);
+    return null;
   }
 
   if (actor.role === ROLES.HR) {
     const approvableUsers = await User.find({
       role: { $in: [ROLES.EMPLOYEE, ROLES.MANAGER] },
       isDeleted: { $ne: true },
-    }).select('_id');
+    })
+      .select('_id')
+      .lean();
     if (approvableUsers.length === 0) return [];
     const filter = {
       user: { $in: approvableUsers.map((u) => u._id) },
@@ -733,7 +749,7 @@ const resolveApprovableEmployeeIds = async ({ actor, actorEmployeeId }) => {
     if (actorEmployeeId) {
       filter._id = { $ne: actorEmployeeId };
     }
-    const matches = await Employee.find(filter).select('_id');
+    const matches = await Employee.find(filter).select('_id').lean();
     return matches.map((e) => e._id);
   }
 
@@ -742,14 +758,18 @@ const resolveApprovableEmployeeIds = async ({ actor, actorEmployeeId }) => {
     const employeeUsers = await User.find({
       role: ROLES.EMPLOYEE,
       isDeleted: { $ne: true },
-    }).select('_id');
+    })
+      .select('_id')
+      .lean();
     if (employeeUsers.length === 0) return [];
     const directEmployeeReports = await Employee.find({
       reportingManager: actorEmployeeId,
       user: { $in: employeeUsers.map((u) => u._id) },
       _id: { $ne: actorEmployeeId },
       isDeleted: { $ne: true },
-    }).select('_id');
+    })
+      .select('_id')
+      .lean();
     return directEmployeeReports.map((e) => e._id);
   }
 
@@ -770,9 +790,16 @@ const getMyLeaves = async ({
   sortBy = 'createdAt',
   sortOrder = 'desc',
 }) => {
-  const employee = await resolveActorEmployee(actor, { requireActive: false });
+  const employeeId = await resolveOptionalActorEmployeeId(actor);
+  if (!employeeId) {
+    throw new AppError(
+      'A linked employee profile is required for leave operations',
+      403,
+      'EMPLOYEE_PROFILE_REQUIRED'
+    );
+  }
   const filter = {
-    employee: employee._id,
+    employee: employeeId,
     ...buildLeaveFilter({ status, leaveType, startDate, endDate }),
   };
 
@@ -834,7 +861,9 @@ const listLeaves = async ({
     }
     const deptEmployees = await Employee.find({
       department: new mongoose.Types.ObjectId(department),
-    }).select('_id');
+    })
+      .select('_id')
+      .lean();
     const deptSet = new Set(deptEmployees.map((d) => d._id.toString()));
 
     if (scopedEmployeeIds !== null) {
@@ -881,9 +910,24 @@ const listLeaves = async ({
     andClauses.push({ employee: { $in: scopedEmployeeIds } });
   }
 
+  let deletedEmployeeIds = [];
+  if (actor?.role === ROLES.ADMIN && normalizedScope !== 'oversight') {
+    const deletedEmployees = await Employee.find({ isDeleted: true })
+      .select('_id')
+      .lean();
+    deletedEmployeeIds = deletedEmployees.map((emp) => emp._id);
+  }
+
   if (normalizedScope === 'approvals') {
     andClauses.push({ status: LEAVE_STATUS.PENDING });
-  } else if (isPrivileged && normalizedScope !== 'oversight') {
+    if (deletedEmployeeIds.length > 0) {
+      andClauses.push({ employee: { $nin: deletedEmployeeIds } });
+    }
+  } else if (
+    isPrivileged &&
+    normalizedScope !== 'oversight' &&
+    approvableEmployeeIds !== null
+  ) {
     // Show pending requests strictly to their authorized approvers; preserve oversight on decided history
     andClauses.push({
       $or: [
@@ -891,6 +935,21 @@ const listLeaves = async ({
         {
           status: LEAVE_STATUS.PENDING,
           employee: { $in: approvableEmployeeIds },
+        },
+      ],
+    });
+  } else if (
+    actor?.role === ROLES.ADMIN &&
+    normalizedScope !== 'oversight' &&
+    deletedEmployeeIds.length > 0
+  ) {
+    // Hide soft-deleted employees' pending requests from Admin actionable lists while keeping decided history
+    andClauses.push({
+      $or: [
+        { status: { $ne: LEAVE_STATUS.PENDING } },
+        {
+          status: LEAVE_STATUS.PENDING,
+          employee: { $nin: deletedEmployeeIds },
         },
       ],
     });
@@ -1018,7 +1077,7 @@ const reviewLeaveRequest = async ({
       const leave = await LeaveRequest.findById(leaveId)
         .populate({
           path: 'employee',
-          select: 'reportingManager employmentStatus user',
+          select: 'reportingManager employmentStatus isDeleted user',
           populate: { path: 'user', select: 'role' },
         })
         .session(session);

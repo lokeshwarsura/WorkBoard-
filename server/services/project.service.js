@@ -11,6 +11,8 @@ const notificationService = require('./notification.service');
 const {
   getEmployeeWorkload,
   getApprovedLeaveConflicts,
+  getEmployeesWorkloadMap,
+  getApprovedLeaveConflictsMap,
 } = require('./availability.service');
 const {
   ROLES,
@@ -19,6 +21,7 @@ const {
   PROJECT_PRIORITIES,
   PROJECT_MEMBER_ROLES,
   TASK_STATUS,
+  DEFAULT_WORKLOAD_LIMIT,
 } = require('../config/constants');
 
 const PROJECT_STATUS_LIST = Object.values(PROJECT_STATUS);
@@ -133,7 +136,11 @@ const resolveActorEmployee = async (actor, { session = null, required = true } =
   let query = actor.employee
     ? Employee.findById(actor.employee)
     : Employee.findOne({ user: actor.id });
-  if (session) query = query.session(session);
+  if (session) {
+    query = query.session(session);
+  } else {
+    query = query.lean();
+  }
   const employee = await query;
 
   if (required && !employee) {
@@ -154,7 +161,11 @@ const getProjectAccessContext = async ({ actor, projectId, session = null }) => 
   let projectQuery = Project.findById(projectId)
     .populate('owner', 'employeeId firstName lastName email designation employmentStatus workloadLimit')
     .populate('department', 'name code isActive');
-  if (session) projectQuery = projectQuery.session(session);
+  if (session) {
+    projectQuery = projectQuery.session(session);
+  } else {
+    projectQuery = projectQuery.lean();
+  }
   const project = await projectQuery;
 
   if (!project) {
@@ -174,7 +185,11 @@ const getProjectAccessContext = async ({ actor, projectId, session = null }) => 
       employee: actorEmployeeId,
       isActive: true,
     });
-    if (session) memQuery = memQuery.session(session);
+    if (session) {
+      memQuery = memQuery.session(session);
+    } else {
+      memQuery = memQuery.lean();
+    }
     membership = await memQuery;
   }
 
@@ -239,7 +254,9 @@ const listProjects = async ({
     const memberships = await ProjectMember.find({
       employee: actorEmployee._id,
       isActive: true,
-    }).select('project');
+    })
+      .select('project')
+      .lean();
 
     const memberProjectIds = memberships.map((m) => m.project);
     filter.$or = [
@@ -277,7 +294,8 @@ const listProjects = async ({
       .populate('department', 'name code isActive')
       .sort({ [safeSortField]: safeSortDir, _id: 1 })
       .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit),
+      .limit(safeLimit)
+      .lean(),
     Project.countDocuments(filter),
   ]);
 
@@ -858,31 +876,52 @@ const listProjectMembers = async ({ actor, projectId }) => {
         'employeeId firstName lastName email designation department employmentStatus workloadLimit',
       populate: { path: 'department', select: 'name code' },
     })
-    .sort({ role: 1, joinedAt: 1 });
+    .sort({ role: 1, joinedAt: 1 })
+    .lean();
 
-  const enriched = await Promise.all(
-    members.map(async (member) => {
-      const empId = member.employee?._id || member.employee;
-      const [workload, leaveConflicts] = await Promise.all([
-        getEmployeeWorkload(empId),
-        getApprovedLeaveConflicts(empId),
-      ]);
+  const workloadInputs = members
+    .map((member) => member.employee)
+    .filter(Boolean);
+  const memberEmpIds = members
+    .map((member) => member.employee?._id || member.employee)
+    .filter(Boolean);
 
-      return {
-        id: member._id.toString(),
-        project: member.project.toString(),
-        role: member.role,
-        joinedAt: member.joinedAt,
-        isActive: member.isActive,
-        isProjectOwner:
-          String(ctx.project.owner?._id || ctx.project.owner) === String(empId),
-        employee: formatEmployeeMini(member.employee),
-        workload,
-        onLeaveToday: leaveConflicts.some((l) => l.isOnLeaveToday),
-        activeLeaves: leaveConflicts,
+  const [workloadMap, leaveConflictsMap] = await Promise.all([
+    getEmployeesWorkloadMap(workloadInputs),
+    getApprovedLeaveConflictsMap(memberEmpIds),
+  ]);
+
+  const ownerIdStr = String(ctx.project.owner?._id || ctx.project.owner);
+  const enriched = members.map((member) => {
+    const empId = member.employee?._id || member.employee;
+    const empKey = empId ? empId.toString() : '';
+    const workload =
+      workloadMap.get(empKey) || {
+        totalActiveTasks: 0,
+        todoTasks: 0,
+        inProgressTasks: 0,
+        inReviewTasks: 0,
+        highUrgentTasks: 0,
+        overdueTasks: 0,
+        workloadLimit: DEFAULT_WORKLOAD_LIMIT,
+        isAtLimit: false,
+        isNearLimit: false,
       };
-    })
-  );
+    const leaveConflicts = leaveConflictsMap.get(empKey) || [];
+
+    return {
+      id: member._id.toString(),
+      project: member.project.toString(),
+      role: member.role,
+      joinedAt: member.joinedAt,
+      isActive: member.isActive,
+      isProjectOwner: ownerIdStr === empKey,
+      employee: formatEmployeeMini(member.employee),
+      workload,
+      onLeaveToday: leaveConflicts.some((l) => l.isOnLeaveToday),
+      activeLeaves: leaveConflicts,
+    };
+  });
 
   return enriched;
 };
@@ -949,28 +988,32 @@ const getAssigneeInsights = async ({
         'employeeId firstName lastName email designation department employmentStatus workloadLimit',
       populate: { path: 'department', select: 'name code' },
     })
-    .sort({ role: 1, joinedAt: 1 });
+    .sort({ role: 1, joinedAt: 1 })
+    .lean();
 
-  const candidates = await Promise.all(
-    activeMembers
-      .filter((m) => m.employee && m.employee._id)
-      .map(async (m) => {
-        const empId = m.employee._id;
-        const [workload, leaveConflicts] = await Promise.all([
-          getEmployeeWorkload(empId),
-          getApprovedLeaveConflicts(empId, { dueDate: targetDue }),
-        ]);
-        return {
-          employee: formatEmployeeMini(m.employee),
-          projectRole: m.role,
-          workload,
-          leaveConflicts,
-          hasLeaveConflict: leaveConflicts.some((l) =>
-            targetDue ? l.overlapsDueDate : l.isOnLeaveToday
-          ),
-        };
-      })
-  );
+  const validMembers = activeMembers.filter((m) => m.employee && m.employee._id);
+  const validEmployees = validMembers.map((m) => m.employee);
+  const validEmpIds = validEmployees.map((emp) => emp._id);
+
+  const [workloadMap, leaveConflictsMap] = await Promise.all([
+    getEmployeesWorkloadMap(validEmployees),
+    getApprovedLeaveConflictsMap(validEmpIds, { dueDate: targetDue }),
+  ]);
+
+  const candidates = validMembers.map((m) => {
+    const empKey = m.employee._id.toString();
+    const workload = workloadMap.get(empKey) || null;
+    const leaveConflicts = leaveConflictsMap.get(empKey) || [];
+    return {
+      employee: formatEmployeeMini(m.employee),
+      projectRole: m.role,
+      workload,
+      leaveConflicts,
+      hasLeaveConflict: leaveConflicts.some((l) =>
+        targetDue ? l.overlapsDueDate : l.isOnLeaveToday
+      ),
+    };
+  });
 
   return { candidates };
 };
@@ -1228,7 +1271,8 @@ const listProjectActivity = async ({ actor, projectId, page = 1, limit = 20 }) =
       .populate('task', 'title status priority')
       .sort({ createdAt: -1 })
       .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit),
+      .limit(safeLimit)
+      .lean(),
     ActivityLog.countDocuments({ project: ctx.project._id }),
   ]);
 

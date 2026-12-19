@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Activity,
@@ -115,15 +115,30 @@ export default function ProjectDetailPage() {
     loadAll();
   }, [loadAll]);
 
+  const departmentsLoadedRef = useRef(false);
+  const employeesLoadedRef = useRef(false);
+
   useEffect(() => {
     if (![ROLES.ADMIN, ROLES.MANAGER].includes(user?.role)) return;
-    listDepartmentsRequest({ limit: 100 })
-      .then((res) => setDepartments(res.data || []))
-      .catch(() => {});
-    listEmployeesRequest({ limit: 100, employmentStatus: 'active' })
-      .then((res) => setAllEmployees(res.data || []))
-      .catch(() => {});
-  }, [user?.role]);
+
+    if (editProjectOpen && !departmentsLoadedRef.current) {
+      departmentsLoadedRef.current = true;
+      listDepartmentsRequest({ limit: 100 })
+        .then((res) => setDepartments(res.data || []))
+        .catch(() => {
+          departmentsLoadedRef.current = false;
+        });
+    }
+
+    if ((activeTab === 'members' || editProjectOpen) && !employeesLoadedRef.current) {
+      employeesLoadedRef.current = true;
+      listEmployeesRequest({ limit: 100, employmentStatus: 'active' })
+        .then((res) => setAllEmployees(res.data || []))
+        .catch(() => {
+          employeesLoadedRef.current = false;
+        });
+    }
+  }, [activeTab, editProjectOpen, user?.role]);
 
   const handleStatusChange = async (nextStatus) => {
     if (!nextStatus || !project) return;

@@ -41,7 +41,7 @@ const logout = asyncHandler(async (req, res) => {
 });
 
 const getMe = asyncHandler(async (req, res) => {
-  const user = await authService.getCurrentUser(req.user.id);
+  const user = req.user || (await authService.getCurrentUser(req.user?.id));
 
   let csrfToken = req.cookies?.[env.CSRF_COOKIE_NAME];
   if (!csrfToken) {

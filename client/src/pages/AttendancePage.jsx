@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
@@ -75,22 +75,45 @@ export default function AttendancePage() {
     loadTodaySummary();
   }, [loadTodaySummary]);
 
+  const teamOptionsLoadedRef = useRef(false);
+
   useEffect(() => {
-    if (!canViewTeamTab) return;
+    if (!canViewTeamTab || activeTab !== 'team' || teamOptionsLoadedRef.current) {
+      return;
+    }
+    teamOptionsLoadedRef.current = true;
+
+    let failed = false;
+    const requests = [
+      listEmployeesRequest({
+        limit: 100,
+        scope: isManager ? 'team' : 'all',
+      })
+        .then((res) => setEmployees(res.data || []))
+        .catch(() => {
+          failed = true;
+        }),
+    ];
 
     if (isPrivileged) {
-      listDepartmentsRequest({ limit: 100 })
-        .then((res) => setDepartments(res.data || []))
-        .catch(() => {});
+      requests.push(
+        listDepartmentsRequest({ limit: 100 })
+          .then((res) => setDepartments(res.data || []))
+          .catch(() => {
+            failed = true;
+          })
+      );
     }
 
-    listEmployeesRequest({
-      limit: 100,
-      scope: isManager ? 'team' : 'all',
-    })
-      .then((res) => setEmployees(res.data || []))
-      .catch(() => {});
-  }, [canViewTeamTab, isPrivileged, isManager]);
+    Promise.all(requests).finally(() => {
+      if (failed) {
+        teamOptionsLoadedRef.current = false;
+      }
+    });
+  }, [activeTab, canViewTeamTab, isPrivileged, isManager]);
+
+  const filterKey = `${activeTab}|${startDate}|${endDate}|${statusFilter}|${departmentFilter}|${employeeFilter}`;
+  const prevFilterKeyRef = useRef(filterKey);
 
   const loadHistory = useCallback(
     async (targetPage = page) => {
@@ -145,12 +168,15 @@ export default function AttendancePage() {
   );
 
   useEffect(() => {
-    setPage(1);
-  }, [activeTab, startDate, endDate, statusFilter, departmentFilter, employeeFilter]);
-
-  useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     loadHistory(page);
-  }, [loadHistory, page]);
+  }, [filterKey, loadHistory, page]);
 
   const handleCheckIn = async () => {
     setSubmittingAction(true);

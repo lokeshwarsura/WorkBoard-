@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Task = require('../models/Task.model');
 const Employee = require('../models/Employee.model');
 const LeaveRequest = require('../models/LeaveRequest.model');
@@ -30,7 +31,9 @@ const getEmployeeWorkload = async (
   employeeId,
   { session = null, excludeTaskId = null, now = new Date() } = {}
 ) => {
-  let empQuery = Employee.findById(employeeId).select('workloadLimit employmentStatus');
+  let empQuery = Employee.findById(employeeId)
+    .select('workloadLimit employmentStatus')
+    .lean();
   if (session) empQuery = empQuery.session(session);
   const employee = await empQuery;
 
@@ -46,7 +49,7 @@ const getEmployeeWorkload = async (
     filter._id = { $ne: excludeTaskId };
   }
 
-  let taskQuery = Task.find(filter).select('status priority dueDate');
+  let taskQuery = Task.find(filter).select('status priority dueDate').lean();
   if (session) taskQuery = taskQuery.session(session);
   const activeTasks = await taskQuery;
 
@@ -128,7 +131,8 @@ const getApprovedLeaveConflicts = async (
     endDate: { $gte: overallStart },
   })
     .select('leaveType startDate endDate totalDays')
-    .sort({ startDate: 1 });
+    .sort({ startDate: 1 })
+    .lean();
 
   if (session) leaveQuery = leaveQuery.session(session);
   const approvedLeaves = await leaveQuery;
@@ -153,7 +157,210 @@ const getApprovedLeaveConflicts = async (
   });
 };
 
+const toObjectId = (val) => {
+  if (!val) return null;
+  if (val instanceof mongoose.Types.ObjectId) return val;
+  const str = typeof val === 'object' && val._id ? val._id.toString() : String(val);
+  return mongoose.Types.ObjectId.isValid(str)
+    ? new mongoose.Types.ObjectId(str)
+    : null;
+};
+
+/**
+ * Computes active task workload breakdowns for multiple employees in a single Task aggregation.
+ */
+const getEmployeesWorkloadMap = async (
+  employeeDocsOrIds = [],
+  { excludeTaskId = null, now = new Date() } = {}
+) => {
+  const limitById = new Map();
+  const objectIds = [];
+  const seen = new Set();
+
+  for (const item of employeeDocsOrIds) {
+    const rawId = item && typeof item === 'object' && item._id ? item._id : item;
+    const oid = toObjectId(rawId);
+    if (!oid) continue;
+    const key = oid.toString();
+    if (!seen.has(key)) {
+      seen.add(key);
+      objectIds.push(oid);
+    }
+    if (item && typeof item === 'object' && typeof item.workloadLimit === 'number') {
+      limitById.set(key, item.workloadLimit);
+    }
+  }
+
+  const workloadMap = new Map();
+  if (objectIds.length === 0) return workloadMap;
+
+  const missingLimitIds = objectIds.filter((oid) => !limitById.has(oid.toString()));
+
+  const companyWorkDate = getCompanyWorkDate(now, env.COMPANY_TIMEZONE);
+  const todayUtc = toUtcDayStart(companyWorkDate);
+
+  const matchFilter = {
+    assignee: { $in: objectIds },
+    status: { $ne: TASK_STATUS.DONE },
+  };
+  if (excludeTaskId && mongoose.Types.ObjectId.isValid(String(excludeTaskId))) {
+    matchFilter._id = { $ne: new mongoose.Types.ObjectId(String(excludeTaskId)) };
+  }
+
+  const [missingEmployees, aggRows] = await Promise.all([
+    missingLimitIds.length > 0
+      ? Employee.find({ _id: { $in: missingLimitIds } })
+          .select('workloadLimit')
+          .lean()
+      : Promise.resolve([]),
+    Task.aggregate([
+      { $match: matchFilter },
+      {
+        $group: {
+          _id: '$assignee',
+          totalActiveTasks: { $sum: 1 },
+          todoTasks: {
+            $sum: { $cond: [{ $eq: ['$status', TASK_STATUS.TODO] }, 1, 0] },
+          },
+          inProgressTasks: {
+            $sum: { $cond: [{ $eq: ['$status', TASK_STATUS.IN_PROGRESS] }, 1, 0] },
+          },
+          inReviewTasks: {
+            $sum: { $cond: [{ $eq: ['$status', TASK_STATUS.IN_REVIEW] }, 1, 0] },
+          },
+          highUrgentTasks: {
+            $sum: { $cond: [{ $in: ['$priority', ['high', 'urgent']] }, 1, 0] },
+          },
+          overdueTasks: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: [{ $type: '$dueDate' }, 'date'] },
+                    { $lt: ['$dueDate', todayUtc] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
+  ]);
+
+  for (const emp of missingEmployees) {
+    limitById.set(emp._id.toString(), emp.workloadLimit || DEFAULT_WORKLOAD_LIMIT);
+  }
+
+  const statsById = new Map(aggRows.map((r) => [r._id.toString(), r]));
+
+  for (const oid of objectIds) {
+    const key = oid.toString();
+    const workloadLimit = limitById.get(key) || DEFAULT_WORKLOAD_LIMIT;
+    const row = statsById.get(key);
+    const totalActiveTasks = row?.totalActiveTasks || 0;
+    const warningThreshold = Math.max(1, Math.ceil(workloadLimit * 0.8));
+
+    workloadMap.set(key, {
+      totalActiveTasks,
+      todoTasks: row?.todoTasks || 0,
+      inProgressTasks: row?.inProgressTasks || 0,
+      inReviewTasks: row?.inReviewTasks || 0,
+      highUrgentTasks: row?.highUrgentTasks || 0,
+      overdueTasks: row?.overdueTasks || 0,
+      workloadLimit,
+      isAtLimit: totalActiveTasks >= workloadLimit,
+      isNearLimit: totalActiveTasks >= warningThreshold,
+    });
+  }
+
+  return workloadMap;
+};
+
+/**
+ * Fetches approved leave overlaps for multiple employees in a single batch query.
+ */
+const getApprovedLeaveConflictsMap = async (
+  employeeIds = [],
+  { dueDate = null, startDate = null, now = new Date() } = {}
+) => {
+  const objectIds = Array.from(
+    new Set(
+      employeeIds
+        .map((id) => toObjectId(id))
+        .filter(Boolean)
+        .map((oid) => oid.toString())
+    )
+  ).map((s) => new mongoose.Types.ObjectId(s));
+
+  const conflictMap = new Map(objectIds.map((oid) => [oid.toString(), []]));
+  if (objectIds.length === 0) return conflictMap;
+
+  const companyWorkDate = getCompanyWorkDate(now, env.COMPANY_TIMEZONE);
+  const todayUtc = toUtcDayStart(companyWorkDate);
+  const dueUtc = toUtcDayStart(dueDate);
+  const startUtc = toUtcDayStart(startDate);
+
+  const checkWindows = [];
+  if (dueUtc) {
+    const windowStart = startUtc && startUtc < dueUtc ? startUtc : dueUtc;
+    checkWindows.push({ start: windowStart, end: dueUtc });
+  }
+  if (todayUtc) {
+    checkWindows.push({ start: todayUtc, end: todayUtc });
+  }
+
+  if (checkWindows.length === 0) return conflictMap;
+
+  const overallStart = checkWindows.reduce(
+    (min, w) => (w.start < min ? w.start : min),
+    checkWindows[0].start
+  );
+  const overallEnd = checkWindows.reduce(
+    (max, w) => (w.end > max ? w.end : max),
+    checkWindows[0].end
+  );
+
+  const approvedLeaves = await LeaveRequest.find({
+    employee: { $in: objectIds },
+    status: LEAVE_STATUS.APPROVED,
+    startDate: { $lte: overallEnd },
+    endDate: { $gte: overallStart },
+  })
+    .select('employee leaveType startDate endDate totalDays')
+    .sort({ startDate: 1 })
+    .lean();
+
+  for (const leave of approvedLeaves) {
+    const empKey = leave.employee.toString();
+    const lStart = new Date(leave.startDate);
+    const lEnd = new Date(leave.endDate);
+    const overlapsDueDate = dueUtc
+      ? lStart <= dueUtc && lEnd >= (startUtc && startUtc < dueUtc ? startUtc : dueUtc)
+      : false;
+    const isOnLeaveToday = todayUtc ? lStart <= todayUtc && lEnd >= todayUtc : false;
+
+    const bucket = conflictMap.get(empKey) || [];
+    bucket.push({
+      id: leave._id.toString(),
+      leaveType: leave.leaveType,
+      startDate: leave.startDate,
+      endDate: leave.endDate,
+      totalDays: leave.totalDays,
+      overlapsDueDate,
+      isOnLeaveToday,
+    });
+    conflictMap.set(empKey, bucket);
+  }
+
+  return conflictMap;
+};
+
 module.exports = {
   getEmployeeWorkload,
   getApprovedLeaveConflicts,
+  getEmployeesWorkloadMap,
+  getApprovedLeaveConflictsMap,
 };

@@ -165,6 +165,8 @@ employeeSchema.index({ reportingManager: 1 });
 employeeSchema.index({ employmentStatus: 1, employmentType: 1 });
 employeeSchema.index({ joiningDate: -1 });
 employeeSchema.index({ isDeleted: 1, employmentStatus: 1 });
+employeeSchema.index({ isDeleted: 1, joiningDate: -1 });
+employeeSchema.index({ isDeleted: 1, department: 1, employmentStatus: 1 });
 employeeSchema.index({
   firstName: 'text',
   lastName: 'text',

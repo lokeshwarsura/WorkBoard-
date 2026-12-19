@@ -97,8 +97,12 @@ const resolveActorEmployee = async (actor, { session = null, requireActive = tru
 
 const resolveOptionalActorEmployeeId = async (actor) => {
   if (!actor) return null;
-  if (actor.employee) return actor.employee;
-  const employee = await Employee.findOne({ user: actor.id }).select('_id');
+  if (actor.employee && mongoose.Types.ObjectId.isValid(String(actor.employee))) {
+    return new mongoose.Types.ObjectId(String(actor.employee));
+  }
+  const employee = await Employee.findOne({ user: actor.id })
+    .select('_id')
+    .lean();
   return employee ? employee._id : null;
 };
 
@@ -265,7 +269,7 @@ const getMyTodayAttendance = async ({ actor, now = new Date() }) => {
     Attendance.findOne({
       employee: actorEmployeeId,
       workDate,
-    })
+    }).lean()
   );
 
   return {
@@ -324,6 +328,7 @@ const executeAttendanceListQuery = async ({
         .sort(sortSpec)
         .skip((safePage - 1) * safeLimit)
         .limit(safeLimit)
+        .lean()
     ),
     Attendance.countDocuments(filter),
   ]);
@@ -352,9 +357,16 @@ const getMyAttendance = async ({
   sortBy = 'workDate',
   sortOrder = 'desc',
 }) => {
-  const employee = await resolveActorEmployee(actor, { requireActive: false });
+  const employeeId = await resolveOptionalActorEmployeeId(actor);
+  if (!employeeId) {
+    throw new AppError(
+      'An active linked employee profile is required for attendance operations',
+      403,
+      'EMPLOYEE_PROFILE_REQUIRED'
+    );
+  }
   const filter = {
-    employee: employee._id,
+    employee: employeeId,
     ...buildDateAndStatusFilter({ startDate, endDate, status }),
   };
 
@@ -404,7 +416,9 @@ const listAttendance = async ({
     } else {
       const directReports = await Employee.find({
         reportingManager: managerEmployeeId,
-      }).select('_id');
+      })
+        .select('_id')
+        .lean();
       scopedEmployeeIds = directReports.map((emp) => emp._id);
     }
   }
@@ -415,7 +429,9 @@ const listAttendance = async ({
     }
     const deptEmployees = await Employee.find({
       department: new mongoose.Types.ObjectId(department),
-    }).select('_id');
+    })
+      .select('_id')
+      .lean();
     const deptIds = new Set(deptEmployees.map((d) => d._id.toString()));
 
     if (scopedEmployeeIds !== null) {

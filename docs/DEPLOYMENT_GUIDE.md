@@ -1,6 +1,6 @@
 # WorkBoard Production Deployment Guide
 
-**Current Deployment Status:** `PARTIALLY CONFIGURED / LIVE VERIFICATION PENDING` *(Deployment artifacts `render.yaml` and `client/vercel.json`, security templates, `GET /api/status`, and `bootstrapProd.js` are committed; live `workboard-api.onrender.com` and Vercel production endpoints remain unverified from the local workspace.)*
+**Current Deployment Status:** `LIVE BACKEND & CORS VERIFIED` *(Frontend: `https://workboard-brown.vercel.app`, Backend: `https://workboard-api-8lha.onrender.com`, `COOKIE_SAME_SITE=none`, `VITE_API_BASE_URL=https://workboard-api-8lha.onrender.com/api`, `CLIENT_URL=https://workboard-brown.vercel.app`; `GET /api/health` returned `HTTP 200` with `database.status: "connected"` and `replicaSet: true`, and CORS preflight returned `HTTP 204` for the Vercel origin and `HTTP 403` for disallowed origins.)*
 
 ---
 

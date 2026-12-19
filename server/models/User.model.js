@@ -101,6 +101,7 @@ userSchema.index(
 );
 userSchema.index({ role: 1, isActive: 1 });
 userSchema.index({ isDeleted: 1, role: 1, isActive: 1 });
+userSchema.index({ isDeleted: 1, createdAt: -1 });
 
 /**
  * Compares a plaintext candidate password against the stored bcrypt passwordHash.

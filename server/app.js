@@ -1,4 +1,5 @@
 const express = require('express');
+const compression = require('compression');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
@@ -41,8 +42,12 @@ app.use(
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    maxAge: 86400,
   })
 );
+
+// Compress JSON/text API responses above 1 KB cleanly
+app.use(compression({ threshold: 1024 }));
 
 // Request logging in non-test environments
 if (!env.isTest) {

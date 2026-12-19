@@ -42,6 +42,7 @@ export default function EmployeeFormModal({
   isOpen,
   mode = 'create',
   initialEmployee = null,
+  preloadedDepartments = null,
   onClose,
   onSaved,
 }) {
@@ -89,8 +90,14 @@ export default function EmployeeFormModal({
     const loadDropdownOptions = async () => {
       setLoadingOptions(true);
       try {
+        const cachedActiveDepts =
+          Array.isArray(preloadedDepartments) && preloadedDepartments.length > 0
+            ? preloadedDepartments.filter((d) => d.isActive !== false)
+            : null;
         const [deptRes, empRes, myProfile] = await Promise.all([
-          listDepartmentsRequest({ limit: 100, isActive: true }),
+          cachedActiveDepts
+            ? Promise.resolve({ data: cachedActiveDepts })
+            : listDepartmentsRequest({ limit: 100, isActive: true }),
           listEmployeesRequest({ limit: 100, employmentStatus: 'active' }),
           isManager && !isEdit
             ? getMyEmployeeProfileRequest().catch(() => null)

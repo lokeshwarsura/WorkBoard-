@@ -29,7 +29,7 @@
 | Backend Jest + Supertest suite | `npm --prefix server test` | `BLOCKED` *(Atlas IP)* | Non-DB unit suites (`phase2.test.js`, `auth.service.test.js` -> `22/85`) pass; 10 Atlas integration suites (`63/85`) fail with `MongooseServerSelectionError` (`SSL alert number 80`) until current IP is allowlisted in Atlas Network Access |
 | Chrome Responsive UI QA & Visuals | `docs/END_TO_END_TEST_REPORT.md`, `docs/screenshots/` | `COMPLETED` *(Phase 9 Dev DB)* | `17` genuine screenshots (`1280px`, `768px`, `375px`) captured against local `workboard` Atlas dev cluster |
 | CodeZero (`Code0`) Sessions (`3–5`) | `docs/CODE0_USAGE.md` | `PENDING DEVELOPER ACTION` | Developer must execute Activities #1–#6 in VS Code Code0 extension and record real outputs + test verification |
-| Live Public Production URLs | `render.yaml`, `client/vercel.json`, `https://workboard-api.onrender.com/api/health` | `PENDING DEVELOPER ACTION` | External Render probe timed out (`25s`, `HTTP_STATUS:000`); Vercel/Render live verification must be run after confirming Render wake-up & Atlas allowlist |
+| Live Public Production URLs | `render.yaml`, `client/vercel.json`, `https://workboard-api-8lha.onrender.com/api/health`, `https://workboard-brown.vercel.app` | `LIVE HEALTH & CORS VERIFIED` | `GET https://workboard-api-8lha.onrender.com/api/health` returned `HTTP 200` (`database.status: "connected"`, `replicaSet: true`); CORS preflight `OPTIONS /api/auth/login` returned `HTTP 204` for `https://workboard-brown.vercel.app` and `HTTP 403` for disallowed origins |
 
 ---
 
@@ -41,4 +41,4 @@
 2. **Execute 3–5 Genuine CodeZero Sessions in VS Code:**
    - Open the repository in VS Code, run **3–5 activities** from [`docs/CODE0_USAGE.md`](./CODE0_USAGE.md) inside the Code0 extension, apply/verify any findings cleanly, and log only real observed results.
 3. **Verify Live Deployed Render & Vercel URLs (Optional if Hosting Public Demo):**
-   - Confirm `https://workboard-api.onrender.com/api/health` wakes and returns HTTP `200`, and verify deployed Vercel login across your production accounts (`docs/DEPLOYMENT_GUIDE.md`), then run [`docs/DEMO_SCRIPT.md`](./DEMO_SCRIPT.md) before presentation.
+   - Confirm `https://workboard-api-8lha.onrender.com/api/health` wakes and returns HTTP `200`, and verify deployed Vercel login across your production accounts on `https://workboard-brown.vercel.app` (`docs/DEPLOYMENT_GUIDE.md`), then run [`docs/DEMO_SCRIPT.md`](./DEMO_SCRIPT.md) before presentation.

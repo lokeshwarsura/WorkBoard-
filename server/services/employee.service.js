@@ -300,7 +300,9 @@ const listEmployees = async ({
     const matchingUsers = await User.find({
       role: String(role).trim().toLowerCase(),
       isDeleted: { $ne: true },
-    }).select('_id');
+    })
+      .select('_id')
+      .lean();
     filter.user = { $in: matchingUsers.map((u) => u._id) };
   }
 
@@ -362,7 +364,8 @@ const listEmployees = async ({
       .populate('user', 'role isActive mustChangePassword isProtected')
       .sort(sortSpec)
       .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit),
+      .limit(safeLimit)
+      .lean(),
     Employee.countDocuments(filter),
   ]);
 
@@ -388,7 +391,8 @@ const getEmployeeById = async ({ actor, employeeId }) => {
   const employee = await Employee.findById(employeeId)
     .populate('department', 'name code isActive')
     .populate('reportingManager', 'employeeId firstName lastName designation')
-    .populate('user', 'role isActive mustChangePassword isProtected');
+    .populate('user', 'role isActive mustChangePassword isProtected')
+    .lean();
 
   if (!employee) {
     throw new AppError('Employee not found', 404, 'EMPLOYEE_NOT_FOUND');
@@ -423,10 +427,12 @@ const getMyEmployeeProfile = async ({ actor }) => {
         .populate('department', 'name code isActive')
         .populate('reportingManager', 'employeeId firstName lastName designation')
         .populate('user', 'role isActive mustChangePassword isProtected')
+        .lean()
     : await Employee.findOne({ user: actor.id })
         .populate('department', 'name code isActive')
         .populate('reportingManager', 'employeeId firstName lastName designation')
-        .populate('user', 'role isActive mustChangePassword isProtected');
+        .populate('user', 'role isActive mustChangePassword isProtected')
+        .lean();
 
   if (!employee) {
     throw new AppError(

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -40,7 +40,7 @@ const resolveNotificationTarget = (item) => {
   }
 };
 
-export default function NotificationBell({ userId }) {
+function NotificationBell({ userId }) {
   const navigate = useNavigate();
   const containerRef = useRef(null);
 
@@ -414,3 +414,5 @@ export default function NotificationBell({ userId }) {
     </div>
   );
 }
+
+export default memo(NotificationBell);

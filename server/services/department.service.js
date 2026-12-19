@@ -71,77 +71,82 @@ const listDepartments = async ({
 
   const pipeline = [
     { $match: match },
-    {
-      $lookup: {
-        from: 'employees',
-        let: { deptId: '$_id' },
-        pipeline: [
-          {
-            $match: {
-              $expr: {
-                $and: [
-                  { $eq: ['$department', '$$deptId'] },
-                  { $ne: ['$isDeleted', true] },
-                ],
-              },
-            },
-          },
-          { $project: { _id: 1, employmentStatus: 1 } },
-        ],
-        as: 'deptEmployees',
-      },
-    },
-    {
-      $lookup: {
-        from: 'employees',
-        localField: 'departmentHead',
-        foreignField: '_id',
-        as: 'headDoc',
-      },
-    },
-    {
-      $addFields: {
-        employeeCount: { $size: '$deptEmployees' },
-        activeEmployeeCount: {
-          $size: {
-            $filter: {
-              input: '$deptEmployees',
-              as: 'emp',
-              cond: { $eq: ['$$emp.employmentStatus', EMPLOYMENT_STATUS.ACTIVE] },
-            },
-          },
-        },
-        departmentHeadInfo: {
-          $let: {
-            vars: { head: { $arrayElemAt: ['$headDoc', 0] } },
-            in: {
-              $cond: [
-                { $ifNull: ['$$head', false] },
-                {
-                  id: { $toString: '$$head._id' },
-                  employeeId: '$$head.employeeId',
-                  firstName: '$$head.firstName',
-                  lastName: '$$head.lastName',
-                  designation: '$$head.designation',
-                },
-                null,
-              ],
-            },
-          },
-        },
-      },
-    },
-    {
-      $project: {
-        deptEmployees: 0,
-        headDoc: 0,
-        __v: 0,
-      },
-    },
     { $sort: { [safeSortField]: safeSortDir, _id: 1 } },
     {
       $facet: {
-        items: [{ $skip: (safePage - 1) * safeLimit }, { $limit: safeLimit }],
+        items: [
+          { $skip: (safePage - 1) * safeLimit },
+          { $limit: safeLimit },
+          {
+            $lookup: {
+              from: 'employees',
+              let: { deptId: '$_id' },
+              pipeline: [
+                {
+                  $match: {
+                    $expr: {
+                      $and: [
+                        { $eq: ['$department', '$$deptId'] },
+                        { $ne: ['$isDeleted', true] },
+                      ],
+                    },
+                  },
+                },
+                { $project: { _id: 1, employmentStatus: 1 } },
+              ],
+              as: 'deptEmployees',
+            },
+          },
+          {
+            $lookup: {
+              from: 'employees',
+              localField: 'departmentHead',
+              foreignField: '_id',
+              as: 'headDoc',
+            },
+          },
+          {
+            $addFields: {
+              employeeCount: { $size: '$deptEmployees' },
+              activeEmployeeCount: {
+                $size: {
+                  $filter: {
+                    input: '$deptEmployees',
+                    as: 'emp',
+                    cond: {
+                      $eq: ['$$emp.employmentStatus', EMPLOYMENT_STATUS.ACTIVE],
+                    },
+                  },
+                },
+              },
+              departmentHeadInfo: {
+                $let: {
+                  vars: { head: { $arrayElemAt: ['$headDoc', 0] } },
+                  in: {
+                    $cond: [
+                      { $ifNull: ['$$head', false] },
+                      {
+                        id: { $toString: '$$head._id' },
+                        employeeId: '$$head.employeeId',
+                        firstName: '$$head.firstName',
+                        lastName: '$$head.lastName',
+                        designation: '$$head.designation',
+                      },
+                      null,
+                    ],
+                  },
+                },
+              },
+            },
+          },
+          {
+            $project: {
+              deptEmployees: 0,
+              headDoc: 0,
+              __v: 0,
+            },
+          },
+        ],
         totalCount: [{ $count: 'count' }],
       },
     },
@@ -177,10 +182,12 @@ const listDepartments = async ({
  * Fetches a single department with head info, employee counts, and member directory summary.
  */
 const getDepartmentById = async ({ actor, departmentId }) => {
-  const department = await Department.findById(departmentId).populate(
-    'departmentHead',
-    'employeeId firstName lastName designation employmentStatus'
-  );
+  const department = await Department.findById(departmentId)
+    .populate(
+      'departmentHead',
+      'employeeId firstName lastName designation employmentStatus'
+    )
+    .lean();
 
   if (!department) {
     throw new AppError('Department not found', 404, 'DEPARTMENT_NOT_FOUND');
@@ -216,7 +223,8 @@ const getDepartmentById = async ({ actor, departmentId }) => {
     Employee.find(employeeFilter)
       .select('employeeId firstName lastName email designation employmentType employmentStatus')
       .sort({ firstName: 1, lastName: 1 })
-      .limit(50),
+      .limit(50)
+      .lean(),
   ]);
 
   return {
@@ -242,7 +250,7 @@ const getDepartmentById = async ({ actor, departmentId }) => {
       employeeId: emp.employeeId,
       firstName: emp.firstName,
       lastName: emp.lastName,
-      fullName: emp.fullName,
+      fullName: `${emp.firstName || ''} ${emp.lastName || ''}`.trim(),
       email: emp.email,
       designation: emp.designation,
       employmentType: emp.employmentType,

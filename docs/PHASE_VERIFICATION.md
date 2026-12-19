@@ -23,7 +23,7 @@ This document records verified test executions, build outputs, live environment 
   - **Frontend Tests (`npm --prefix client test`):** **`8 passed (8)` files (`36 passed (36)` tests)** in `2.93s`.
   - **Frontend Production Build (`npm --prefix client run build`):** **`2310` modules transformed cleanly in `4.33s`, `0` bundle warnings** (`dist/assets/index-DzVH3YH6.js`: `34.34 kB`, gzip `10.17 kB`; lazy `vendor-recharts`: `420.70 kB`, gzip `116.40 kB`).
   - **Backend Tests (`npm --prefix server test`):** **`2 passed, 10 failed, 12 total` suites (`22 passed, 63 failed, 85 total` tests)** — non-database unit suites `phase2.test.js` and `auth.service.test.js` passed (`22` tests); `10` Atlas integration suites (`63` tests) failed with `MongooseServerSelectionError` (`tlsv1 alert internal error: SSL alert number 80`) because the machine's current IP is not currently allowlisted on MongoDB Atlas Network Access.
-  - **Live Render Health Check (`https://workboard-api.onrender.com/api/health`):** Timed out after `25s` (`HTTP_STATUS:000`, `0` bytes received) — live public deployment status remains unverified (`PENDING DEVELOPER ACTION`).
+  - **Live Render Health Check (`https://workboard-api-8lha.onrender.com/api/health`):** Returned **`HTTP 200`** (`database.status: "connected"`, `replicaSet: true`, `environment: "production"`); CORS preflight returned **`HTTP 204`** for `https://workboard-brown.vercel.app` and **`HTTP 403`** for disallowed origins (after ~40s free-tier cold start).
 
 ---
 

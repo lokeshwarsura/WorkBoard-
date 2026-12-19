@@ -49,7 +49,9 @@ const resolveUserIdsForEmployees = async (employeeIds = []) => {
 
   const employees = await Employee.find({
     _id: { $in: uniqueIds },
-  }).select('_id user');
+  })
+    .select('_id user')
+    .lean();
 
   const userIds = employees
     .map((e) => toObjectIdString(e.user))
@@ -546,7 +548,8 @@ const listMyNotifications = async ({
     Notification.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit),
+      .limit(safeLimit)
+      .lean(),
     Notification.countDocuments(filter),
     Notification.countDocuments({
       recipient: new mongoose.Types.ObjectId(actor.id),

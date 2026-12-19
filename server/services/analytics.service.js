@@ -94,13 +94,13 @@ const resolveDateWindow = ({ startDate, endDate, defaultDays = 7, now = new Date
 const resolveActorEmployee = async (actor) => {
   if (!actor) return null;
   if (actor.employee) {
-    return Employee.findById(actor.employee).select(
-      '_id employeeId firstName lastName workloadLimit department employmentStatus'
-    );
+    return Employee.findById(actor.employee)
+      .select('_id employeeId firstName lastName workloadLimit department employmentStatus')
+      .lean();
   }
-  return Employee.findOne({ user: actor.id }).select(
-    '_id employeeId firstName lastName workloadLimit department employmentStatus'
-  );
+  return Employee.findOne({ user: actor.id })
+    .select('_id employeeId firstName lastName workloadLimit department employmentStatus')
+    .lean();
 };
 
 const resolveManagerScopeIds = async (managerEmployeeId) => {
@@ -112,11 +112,13 @@ const resolveManagerScopeIds = async (managerEmployeeId) => {
     Employee.find({
       reportingManager: managerEmployeeId,
       isDeleted: { $ne: true },
-    }).select('_id'),
-    Project.find({ owner: managerEmployeeId }).select('_id'),
-    ProjectMember.find({ employee: managerEmployeeId, isActive: true }).select(
-      'project'
-    ),
+    })
+      .select('_id')
+      .lean(),
+    Project.find({ owner: managerEmployeeId }).select('_id').lean(),
+    ProjectMember.find({ employee: managerEmployeeId, isActive: true })
+      .select('project')
+      .lean(),
   ]);
 
   const directReportIds = directReports.map((e) => e._id);
@@ -577,7 +579,7 @@ const aggregateTaskMetrics = async ({
                     {
                       $and: [
                         { $ne: ['$status', TASK_STATUS.DONE] },
-                        { $ne: ['$dueDate', null] },
+                        { $eq: [{ $type: '$dueDate' }, 'date'] },
                         { $lt: ['$dueDate', window.todayUtc] },
                       ],
                     },
@@ -717,7 +719,7 @@ const aggregateWorkloadMetrics = async ({
               as: 't',
               cond: {
                 $and: [
-                  { $ne: ['$$t.dueDate', null] },
+                  { $eq: [{ $type: '$$t.dueDate' }, 'date'] },
                   { $lt: ['$$t.dueDate', window.todayUtc] },
                 ],
               },
@@ -759,7 +761,8 @@ const fetchRecentActivity = async ({ projectIds = null, limit = 8 } = {}) => {
     .populate('actor', 'employeeId firstName lastName designation')
     .populate('project', 'name projectCode')
     .sort({ createdAt: -1 })
-    .limit(limit);
+    .limit(limit)
+    .lean();
 
   return logs.map((log) => ({
     id: log._id.toString(),
@@ -779,15 +782,28 @@ const fetchRecentActivity = async ({ projectIds = null, limit = 8 } = {}) => {
   }));
 };
 
+const finalizeAttendanceActiveCount = (attendance, activeEmployeeCount) => {
+  const checkedIn = attendance.totalCheckedInToday || 0;
+  return {
+    ...attendance,
+    activeEmployees: activeEmployeeCount,
+    notCheckedInToday: Math.max(0, activeEmployeeCount - checkedIn),
+    attendancePercentage:
+      activeEmployeeCount > 0
+        ? Math.min(100, Math.round((checkedIn / activeEmployeeCount) * 100))
+        : 0,
+  };
+};
+
 const getOrganizationDashboard = async ({ startDate, endDate, now = new Date() }) => {
   const window = resolveDateWindow({ startDate, endDate, defaultDays: 7, now });
-  const employees = await aggregateEmployeeMetrics({});
 
-  const [attendance, leaves, projects, tasks, workload, recentActivity] =
+  const [employees, attendanceRaw, leaves, projects, tasks, workload, recentActivity] =
     await Promise.all([
+      aggregateEmployeeMetrics({}),
       aggregateAttendanceMetrics({
         employeeIds: null,
-        activeEmployeeCount: employees.active,
+        activeEmployeeCount: 0,
         window,
       }),
       aggregateLeaveMetrics({ employeeIds: null, window }),
@@ -799,6 +815,8 @@ const getOrganizationDashboard = async ({ startDate, endDate, now = new Date() }
       }),
       fetchRecentActivity({ projectIds: null, limit: 8 }),
     ]);
+
+  const attendance = finalizeAttendanceActiveCount(attendanceRaw, employees.active);
 
   return {
     scope: 'organization',
@@ -819,20 +837,29 @@ const getOrganizationDashboard = async ({ startDate, endDate, now = new Date() }
 
 const getManagerDashboard = async ({ actor, startDate, endDate, now = new Date() }) => {
   const window = resolveDateWindow({ startDate, endDate, defaultDays: 7, now });
-  const managerEmp = await resolveActorEmployee(actor);
-  const { directReportIds, projectIds } = await resolveManagerScopeIds(
-    managerEmp?._id
-  );
+  const knownManagerId =
+    actor?.employee && mongoose.Types.ObjectId.isValid(String(actor.employee))
+      ? new mongoose.Types.ObjectId(String(actor.employee))
+      : null;
+
+  let scopeIds;
+  if (knownManagerId) {
+    scopeIds = await resolveManagerScopeIds(knownManagerId);
+  } else {
+    const managerEmp = await resolveActorEmployee(actor);
+    scopeIds = await resolveManagerScopeIds(managerEmp?._id);
+  }
+
+  const { directReportIds, projectIds } = scopeIds;
 
   const teamEmployeeMatch =
     directReportIds.length > 0
       ? { _id: { $in: directReportIds } }
       : { _id: { $in: [] } };
 
-  const teamEmployees = await aggregateEmployeeMetrics(teamEmployeeMatch);
-
   const [
-    attendance,
+    teamEmployees,
+    attendanceRaw,
     leaves,
     projects,
     tasks,
@@ -840,9 +867,10 @@ const getManagerDashboard = async ({ actor, startDate, endDate, now = new Date()
     projectList,
     recentActivity,
   ] = await Promise.all([
+    aggregateEmployeeMetrics(teamEmployeeMatch),
     aggregateAttendanceMetrics({
       employeeIds: directReportIds,
-      activeEmployeeCount: teamEmployees.active,
+      activeEmployeeCount: 0,
       window,
     }),
     aggregateLeaveMetrics({ employeeIds: directReportIds, window }),
@@ -862,9 +890,12 @@ const getManagerDashboard = async ({ actor, startDate, endDate, now = new Date()
           .select('name projectCode status priority progress endDate startDate')
           .sort({ endDate: 1 })
           .limit(10)
+          .lean()
       : Promise.resolve([]),
     fetchRecentActivity({ projectIds, limit: 8 }),
   ]);
+
+  const attendance = finalizeAttendanceActiveCount(attendanceRaw, teamEmployees.active);
 
   return {
     scope: 'team',
@@ -921,8 +952,10 @@ const getEmployeeDashboard = async ({ actor, startDate, endDate, now = new Date(
   }
 
   const [ownedProjects, memberRows] = await Promise.all([
-    Project.find({ owner: emp._id }).select('_id'),
-    ProjectMember.find({ employee: emp._id, isActive: true }).select('project'),
+    Project.find({ owner: emp._id }).select('_id').lean(),
+    ProjectMember.find({ employee: emp._id, isActive: true })
+      .select('project')
+      .lean(),
   ]);
   const memberProjectIds = Array.from(
     new Set([
@@ -947,7 +980,9 @@ const getEmployeeDashboard = async ({ actor, startDate, endDate, now = new Date(
     Attendance.findOne({
       employee: emp._id,
       workDate: window.todayWorkDate,
-    }).select('workDate checkInAt checkOutAt workDurationMinutes status'),
+    })
+      .select('workDate checkInAt checkOutAt workDurationMinutes status')
+      .lean(),
     Attendance.aggregate([
       {
         $match: {
@@ -975,7 +1010,8 @@ const getEmployeeDashboard = async ({ actor, startDate, endDate, now = new Date(
     LeaveRequest.find({ employee: emp._id })
       .sort({ createdAt: -1 })
       .limit(5)
-      .select('leaveType startDate endDate totalDays status'),
+      .select('leaveType startDate endDate totalDays status')
+      .lean(),
     aggregateTaskMetrics({ projectIds: null, assigneeId: emp._id, window }),
     Task.find({
       assignee: emp._id,
@@ -984,12 +1020,14 @@ const getEmployeeDashboard = async ({ actor, startDate, endDate, now = new Date(
       .populate('project', 'name projectCode')
       .sort({ dueDate: 1, priority: -1 })
       .limit(6)
-      .select('title status priority dueDate project'),
+      .select('title status priority dueDate project')
+      .lean(),
     memberProjectIds.length > 0
       ? Project.find({ _id: { $in: memberProjectIds } })
           .select('name projectCode status priority progress endDate')
           .sort({ endDate: 1 })
           .limit(8)
+          .lean()
       : Promise.resolve([]),
     fetchRecentActivity({ projectIds: memberProjectIds, limit: 8 }),
   ]);

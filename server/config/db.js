@@ -30,6 +30,10 @@ const connectDB = async () => {
   try {
     const conn = await mongoose.connect(env.MONGO_URI, {
       serverSelectionTimeoutMS: 5000,
+      maxPoolSize: 20,
+      minPoolSize: 2,
+      maxIdleTimeMS: 60000,
+      socketTimeoutMS: 45000,
     });
 
     // Probe replica-set capability to confirm multi-document ACID transaction readiness

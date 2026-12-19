@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -58,17 +58,28 @@ export default function ProjectsPage({ myOnly = false }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const employeesLoadedRef = useRef(false);
+
   useEffect(() => {
     listDepartmentsRequest({ limit: 100 })
       .then((res) => setDepartments(res.data || []))
       .catch(() => {});
+  }, []);
 
-    if (user?.role === ROLES.ADMIN) {
-      listEmployeesRequest({ limit: 100 })
-        .then((res) => setEmployees(res.data || []))
-        .catch(() => {});
+  useEffect(() => {
+    if (!createOpen || user?.role !== ROLES.ADMIN || employeesLoadedRef.current) {
+      return;
     }
-  }, [user?.role]);
+    employeesLoadedRef.current = true;
+    listEmployeesRequest({ limit: 100 })
+      .then((res) => setEmployees(res.data || []))
+      .catch(() => {
+        employeesLoadedRef.current = false;
+      });
+  }, [createOpen, user?.role]);
+
+  const filterKey = `${debouncedSearch}|${statusFilter}|${priorityFilter}|${departmentFilter}|${myOnly}`;
+  const prevFilterKeyRef = useRef(filterKey);
 
   const loadProjects = useCallback(
     async (targetPage = page) => {
@@ -105,12 +116,15 @@ export default function ProjectsPage({ myOnly = false }) {
   );
 
   useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, statusFilter, priorityFilter, departmentFilter, myOnly]);
-
-  useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     loadProjects(page);
-  }, [loadProjects, page]);
+  }, [filterKey, loadProjects, page]);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
