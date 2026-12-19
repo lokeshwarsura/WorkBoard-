@@ -162,7 +162,7 @@ Defined in [`server/utils/seed.js`](./server/utils/seed.js) strictly for local t
 | **Frontend Prod Build** | `npm --prefix client run build` | **PASSED (`2310` modules, `4.33s`, `0` warnings)** | `index-*.js` entry bundle `34.34 kB`; lazy `vendor-recharts` `420.70 kB` |
 | **Backend Unit & API Suites** | `npm --prefix server test` | **PARTIAL / ATLAS BLOCKED (`2/12` suites, `22/85` passed)** | `phase2.test.js` & `auth.service.test.js` passed (`22` tests); 10 integration suites (`63` tests) failed with `MongooseServerSelectionError` (`SSL alert number 80` because current workspace IP is not allowlisted in Atlas Network Access). Re-run after updating Atlas IP whitelist. |
 | **Deployment Status** | [`render.yaml`](./render.yaml) & [`client/vercel.json`](./client/vercel.json) | **LIVE BACKEND VERIFIED** | Frontend `https://workboard-brown.vercel.app` + backend `https://workboard-api-8lha.onrender.com`; `GET /api/health` returned `HTTP 200` (`database.status: "connected"`, `replicaSet: true`) and CORS preflight returned `HTTP 204` for `https://workboard-brown.vercel.app`. |
-| **CodeZero (`Code0`) Evidence** | [`docs/CODE0_USAGE.md`](./docs/CODE0_USAGE.md) | **PENDING DEVELOPER EXECUTION (`0 / 3–5`)** | 6 structured review prompts ready for genuine interactive execution in VS Code; zero fabricated records. |
+| **CodeZero (`Code0`) Evidence** | [`docs/CODE0_USAGE.md`](./docs/CODE0_USAGE.md) & [`docs/evidence/codezero/`](./docs/evidence/codezero/) | **DOCUMENTED (`3` Sessions, `28` Screenshots)** | Genuine read-only VS Code CodeZero sessions recorded across architecture exploration (Session 1), a combined Auth/Employee-Dept/Attendance-Leave review (Session 2), and Dynamic Provisioning/RBAC verification (Session 3). See [Section 13](#13-codezero-usage-and-evidence). |
 
 ---
 
@@ -189,3 +189,63 @@ Defined in [`server/utils/seed.js`](./server/utils/seed.js) strictly for local t
 - Email-based password reset tokens, outbound SMTP/push notifications, and WebSockets are outside MVP scope (`NotificationBell` polls every `45s` on visible tabs).
 - Backend database integration suites require an active MongoDB Atlas replica-set IP allowlist entry for the running workstation IP.
 - Live public URL verification and interactive VS Code CodeZero sessions require developer execution prior to final evaluation handoff.
+- Detailed scope boundaries and verification notes are tracked in [docs/PHASE_VERIFICATION.md](./docs/PHASE_VERIFICATION.md#L240) *(no standalone `LIMITATIONS.md` file exists in `docs/`)*.
+
+---
+
+## 11. Application Demo
+
+- **Demo Video (Google Drive):** [Watch the WorkBoard Application Demo](https://drive.google.com/drive/folders/1XxEnQ9oQZWCpucUJFz7ek1EN_qF98CEz?usp=drive_link)
+- **Live Deployed Endpoints:** Frontend [`https://workboard-brown.vercel.app`](https://workboard-brown.vercel.app) · Backend API [`https://workboard-api-8lha.onrender.com`](https://workboard-api-8lha.onrender.com) *(see [Section 8](#8-verification-testing--honest-project-status) for live health and CORS checks; free-tier Render services may cold-start)*.
+- **What the Demo Covers:** Follows the structured walkthrough in [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md), demonstrating platform architecture and `/status` readiness, Admin user provisioning and protected-account safeguards, HR read-only project oversight and onboarding password rotation, Employee attendance check-in/check-out and leave applications, and Manager approvals, workload limits, and leave-conflict intelligence.
+
+---
+
+## 12. Demo Instructions and Seed Accounts
+
+Follow the full step-by-step presenter guide in [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md) (8–10 minutes across all four roles).
+
+| Role | Development Seed Account | Key Workflows Demonstrated |
+|---|---|---|
+| **Admin** | `admin@workboard.io` | Organization dashboard, atomic `User + Employee` provisioning (`/users`), protected Admin safeguards, departments, full project/task/leave control |
+| **HR** | `hr@workboard.io` | Organization oversight, employee directory and `employee` account creation, attendance/leave monitoring, read-only project visibility |
+| **Manager** | `manager@workboard.io` | Direct-report team dashboard, team attendance & leave approvals, owned/lead projects, workload limits & task completion (`done`) |
+| **Employee** | `employee@workboard.io` | Personal dashboard, `Asia/Kolkata` attendance check-in/check-out, leave balances & applications, assigned projects & Kanban tasks (up to `in_review`) |
+
+> **Security Note:** The accounts above are **local development seed accounts only** (`server/utils/seed.js`, `NODE_ENV=development`; default local seed password listed in [Section 7](#7-quick-start-local-development-only)). Production seeding is disabled by design—no production credentials, passwords, or secrets are included in this repository.
+
+---
+
+## 13. CodeZero Usage and Evidence
+
+During WorkBoard development, the **CodeZero (`Code0`) VS Code extension** (`OpenRouter - free`) was used for **read-only architecture exploration** and **independent multi-module code and security reviews** without modifying application files or exposing secrets. All three recorded sessions were captured as original PNG screenshots and preserved in [`docs/evidence/codezero/`](./docs/evidence/codezero/) (`28` unique screenshots across 3 sessions; SHA-256 verified against the originals).
+
+### Summary of Recorded CodeZero Sessions
+
+| Session | Date | Focus & Scope | Observed CodeZero Metrics | Screenshots |
+|---|---|---|---|---|
+| **Session 1** | `2026-12-16` | **Repository Architecture & Data-Flow Exploration** — Read-only analysis of frontend/backend structure, Express middleware, API routes, and `/api/health` request flow. | `12m 42s` · `524k` tokens · `88` tools | [`session-1-architecture-exploration/`](./docs/evidence/codezero/session-1-architecture-exploration/) (`5` PNGs) |
+| **Session 2** | `2026-12-17` | **Multi-Module Code Review (Activities 1–3)** — Reviewed Authentication & RBAC, Employee & Department Management, and Attendance & Leave Management, producing severity-rated findings, strengths, and verification plans. | `10m 41s` · `748k` tokens · `81` tools · `50+` files | [`session-2-auth-workforce-attendance-review/`](./docs/evidence/codezero/session-2-auth-workforce-attendance-review/) (`14` PNGs) |
+| **Session 3** | `2026-12-19` | **Dynamic User Provisioning & RBAC Verification** — Audited 12 requirements covering Admin/HR/Manager provisioning rules, `WB-XXX` ID generation, atomic `User + Employee` writes, `mustChangePassword`, protected Admin safeguards, and `tokenVersion` revocation; noted transparently that Jest could not run inside CodeZero's environment. | `6m 33s` · `1.2M` tokens · `67` tools · `12/12` criteria inspected | [`session-3-dynamic-provisioning-rbac-review/`](./docs/evidence/codezero/session-3-dynamic-provisioning-rbac-review/) (`9` PNGs) |
+
+### Representative CodeZero Screenshots
+
+| Session 1 — Architecture Summary | Session 2 — Auth & Security Findings | Session 3 — 12-Point Provisioning Checklist |
+| :---: | :---: | :---: |
+| ![CodeZero Session 1 Architecture Summary](docs/evidence/codezero/session-1-architecture-exploration/04-architecture-summary.png) | ![CodeZero Session 2 Auth Controls and Findings](docs/evidence/codezero/session-2-auth-workforce-attendance-review/07-activity1-auth-controls-and-findings.png) | ![CodeZero Session 3 Provisioning Checklist](docs/evidence/codezero/session-3-dynamic-provisioning-rbac-review/05-frontend-files-and-12-point-checklist.png) |
+
+- **Complete Screenshot Evidence Folder:** [docs/evidence/codezero/](./docs/evidence/codezero/) (`28` PNGs across 3 session folders)
+- **Detailed CodeZero Documentation Log:** [docs/CODE0_USAGE.md](./docs/CODE0_USAGE.md) *(documents each session's scope, prompts, findings, independent verification, and key learnings alongside the 28 screenshots).*
+
+---
+
+## 14. Future Enhancements
+
+The items below are **planned future enhancements**—they are **not** currently implemented in WorkBoard (deferred outside the current assessment MVP or flagged as improvement opportunities during CodeZero reviews):
+
+- **Short-Lived Access + Rotating Refresh Tokens:** Add silent token rotation alongside the existing `1d` `HttpOnly` JWT + `tokenVersion` revocation flow.
+- **Email, Password-Reset Tokens & Push Delivery:** Add SMTP-based password-reset/onboarding emails and optional browser push notifications to complement mandatory first-login password rotation.
+- **Real-Time WebSocket Notifications:** Replace the current `45s` `NotificationBell` polling loop with WebSocket/SSE push delivery for live updates.
+- **Expanded Audit Trail & Account Lockout:** Add persistent mutation audit logs for Employee/Department changes and progressive failed-login lockout alongside existing rate limiters.
+- **Attendance & Leave Policy Extensions:** Implement automated half-day status computation and stricter atomic concurrency safeguards/UX polish for simultaneous leave approvals.
+- **Reference:** Related deferred-scope notes and improvement candidates are recorded in [docs/PHASE_VERIFICATION.md](./docs/PHASE_VERIFICATION.md#L240) and [docs/CODE0_USAGE.md](./docs/CODE0_USAGE.md) *(no standalone `FUTURE_ENHANCEMENTS.md` file exists in `docs/`)*.
