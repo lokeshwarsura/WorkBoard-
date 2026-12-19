@@ -249,3 +249,15 @@ The items below are **planned future enhancements**—they are **not** currently
 - **Expanded Audit Trail & Account Lockout:** Add persistent mutation audit logs for Employee/Department changes and progressive failed-login lockout alongside existing rate limiters.
 - **Attendance & Leave Policy Extensions:** Implement automated half-day status computation and stricter atomic concurrency safeguards/UX polish for simultaneous leave approvals.
 - **Reference:** Related deferred-scope notes and improvement candidates are recorded in [docs/PHASE_VERIFICATION.md](./docs/PHASE_VERIFICATION.md#L240) and [docs/CODE0_USAGE.md](./docs/CODE0_USAGE.md) *(no standalone `FUTURE_ENHANCEMENTS.md` file exists in `docs/`)*.
+
+---
+
+## Important Submission Resources
+
+> [!IMPORTANT]
+> **Quick links for assessment reviewers:**
+
+| # | Resource | Direct Link |
+|---|---|---|
+| **1** | **WorkBoard Demo Video** | **[▶ Watch WorkBoard Project Demo Video](https://drive.google.com/file/d/13LG7io0ALNkltwY5BdeFvLuQ6HQ9OW8_/view?usp=drive_link)** |
+| **2** | **CodeZero Usage Documentation** | **[📄 View CodeZero Usage Documentation (Google Docs)](https://docs.google.com/document/d/13aQ4CcbXmUd5Ga3aLMT-BWJthclzE3ad/edit?usp=drive_link&ouid=113609347642575617867&rtpof=true&sd=true)**<br>[View CodeZero Usage Documentation (Markdown)](./docs/CODE0_USAGE.md) |
